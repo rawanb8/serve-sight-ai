@@ -1,0 +1,2 @@
+# Optional. See docs/integration_guide.md before creating a model environment.
+ultralytics>=8.3,<9

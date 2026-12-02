@@ -1,0 +1,18 @@
+{
+  "name": "TableSense",
+  "subtitle": "Intelligent Restaurant Monitoring",
+  "mode": "demo",
+  "classes": {"0": "occupied", "1": "unoccupied-clean", "2": "unoccupied-dirty"},
+  "statuses": {
+    "occupied": {"label": "Occupied", "color": "#8A5B16", "background": "#F4E6C7"},
+    "unoccupied-clean": {"label": "Available", "color": "#326449", "background": "#E3EDE1"},
+    "unoccupied-dirty": {"label": "Cleaning required", "color": "#9F4538", "background": "#F5E3DA"},
+    "unknown": {"label": "Unknown", "color": "#626960", "background": "#ECECE4"}
+  },
+  "limits": {"image_mb": 15, "image_pixels": 24000000, "video_mb": 80, "video_seconds": 900, "video_pixels": 8294400, "sample_count": 60},
+  "sampling": {"default": 5, "intervals": [1, 5, 10, 30, 60, 120]},
+  "alerts": {"video_confirmations": 2},
+  "model": {"weights": "models/tablesense.pt", "settings": "models/inference.json"},
+  "research": {"directory": "data/experiments", "manifest": "data/experiments/manifest.json"},
+  "outputs": {"image": "outputs/predictions/images", "video": "outputs/predictions/videos", "activity": "outputs/activity", "alerts": "outputs/alerts"}
+}

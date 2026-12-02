@@ -1,0 +1,34 @@
+from html import escape
+
+import streamlit as st
+
+from core.detection import model_spec
+from services.session_service import start
+
+
+ICONS = ("table_restaurant", "image_search", "videocam", "notifications", "science")
+
+
+def sidebar(settings, pages, selected):
+    start(settings)
+    with st.sidebar:
+        st.html(f"""
+        <div class="ts-brand">
+          <div class="ts-logo" aria-hidden="true"><span></span></div>
+          <div><strong>{escape(settings.name)}</strong><small>{escape(settings.subtitle)}</small></div>
+        </div>
+        <div class="ts-nav-label">WORKSPACE</div>
+        """)
+        for page, icon in zip(pages, ICONS, strict=True):
+            if page.url_path == selected.url_path:
+                with st.container(key="current_navigation"):
+                    st.page_link(page, label=page.title, icon=f":material/{icon}:", width="stretch")
+            else:
+                st.page_link(page, label=page.title, icon=f":material/{icon}:", width="stretch")
+        st.html('<div class="ts-nav-label ts-runtime">ANALYSIS SETTINGS</div>')
+        st.selectbox("Analysis mode", ("demo", "model"), key="mode",
+                     format_func=lambda value: "Demo mode" if value == "demo" else "Model mode")
+        spec, _ = model_spec(settings)
+        available = "Local artifacts ready" if spec else "Model integration pending"
+        st.html(f'<div class="ts-model"><span></span>{available}</div>')
+        st.html('<div class="ts-project">IMAGE PROCESSING PROJECT<br><strong>Phase 5 · Table Monitoring</strong></div>')

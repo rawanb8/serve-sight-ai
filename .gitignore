@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv*/
+.streamlit/secrets.toml
+.env*
+debug.log
+work/
+outputs/*
+!outputs/.gitkeep
+models/*
+!models/.gitkeep
