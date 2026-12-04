@@ -4,6 +4,7 @@ __pycache__/
 .venv*/
 .streamlit/secrets.toml
 .env*
+!.env.example
 resource-config.json
 presentation_cache/
 local-cache/
@@ -13,3 +14,4 @@ outputs/*
 !outputs/.gitkeep
 models/*
 !models/.gitkeep
+!models/inference.json
