@@ -1,54 +1,39 @@
-# Final research integration
+# Research runtime and resource integration
 
-## Collect the handoff artifacts
+## Configure project resources
 
-| Owner | Artifacts |
-| --- | --- |
-| Phases 1–3 | Dataset counts and split metadata, image-quality CSVs, enhancement runs with parameters and comparable controls, and the final experiment methodology. Include column names, types and measurement units. |
-| Phase 4 | Trusted detector checkpoint, its exact class index order and labels, training and validation settings, confidence and suppression policy, precision, recall, mAP with IoU convention, confusion matrix and class-level results. Include exact evaluation split and tool versions. |
-| Preprocessing | Final functions with pinned dependencies and exact parameters. Record orientation, RGB/BGR order, dtype and numeric range, resize or letterbox policy, padding and coordinate conventions, normalization and the training/inference relationship. |
-| Validation | Representative images and clips, expected detections and tolerances, class order, annotation convention, known failure cases and expected results under finalized settings. |
-| Tracking, if available | Validated camera-scoped identity association, missing-observation rules and test sequences for occlusion, missed detections and ID switches. |
+The local ignored `resource-config.json` stores the verified Google Drive shortcut path and persists across app restarts. Set `SERVESIGHT_DATA_ROOT` to override it for one process. `utils/resources.py` verifies that the approved manifest and Phase 4 metrics can actually be read. Google Drive is read-only.
 
-## Configure the optional detector
+The app may run from the mounted Drive or a curated local cache. Preview the selected cache files before applying:
 
-Use a separate virtual environment for the model. Install the base requirements and optional YOLO dependencies. Ultralytics may install its own OpenCV distribution. Keep one OpenCV wheel in the model environment. If both variants are installed, remove both first and reinstall the distribution selected for that environment. Keep weights from trusted sources. Run this first against a representative validation image.
-
-Place the checkpoint at the configured `model.weights` path. Create the JSON file at the configured `model.settings` path, with these fields:
-
-```json
-{
-  "classes": {"0": "occupied", "1": "unoccupied-clean", "2": "unoccupied-dirty"},
-  "preprocessing": "identity",
-  "image_size": 640,
-  "confidence": 0.35
-}
+```powershell
+.\.venv\Scripts\python.exe scripts\prepare_presentation_cache.py --source $env:SERVESIGHT_DATA_ROOT
+.\.venv\Scripts\python.exe scripts\prepare_presentation_cache.py --source $env:SERVESIGHT_DATA_ROOT --apply
 ```
 
-The image size and confidence above illustrate the schema and are application defaults. Replace them with validated settings. The adapter expects checkpoint labels to match the mapping and allows identity preprocessing out of the box for checkpoints trained accordingly. The session only loads YOLO when an analysis runs in Model mode. Changing the checkpoint revision causes a fresh load.
+Only listed metrics, manifests, five curated image/annotation pairs (four are held-out test examples), checkpoint, and router are copied. The full dataset is never staged locally.
 
-## Add the finalized preprocessing
+## Install the optional model runtime
 
-Implement `Preprocessor.prepare()` in `core/preprocessing.py` and wire it through `services/session_service.py`, then extend the compatible preprocessing names accepted by `model_spec()`. The prepared result provides an RGB preview, the model-ready image and a function mapping xyxy coordinates to the decoded image. The optional YOLO adapter currently converts RGB to BGR for NumPy input and lets Ultralytics handle its own letterboxing and normalization. A pipeline that supplies tensors requires an adapter with a matching coordinate contract and an explicit division of responsibilities. Compare final boxes to the validation fixtures on both image uploads and sampled video frames.
+The checkpoint is `phase3/outputs/20261203_120705_820525/yolo_baseline/train/weights/best.pt`, SHA-256 `62d126fc40a9bdbd380a12e119c5d085dc9ff62942a2464ca902d30ade86f76c`. The selective cache places its verified copy at `models/tablesense.pt`. Phase 4 recorded Ultralytics 8.4.226 and PyTorch 2.14.1+cu130. Fresh Windows CPU inference was verified with PyTorch 2.15.0+cpu, torchvision 0.29.2+cpu, Ultralytics 8.4.227, scikit-learn 1.6.1, and joblib 1.6.0; these validated versions are pinned in `requirements-model.txt`.
 
-Real video currently uses `NoTracker`. Integrate a camera-scoped implementation of `TableTracker` before forwarding observations to the alert ledger. Emit Unknown when a known table cannot be observed. An eligible still workflow can forward observations once it has a validated persistent ID assignment. Review the cleaning confirmation policy on labeled clips.
-
-## Map research CSV files
-
-Place CSVs under the configured experiment directory and add entries to the manifest. Match the phase and section titles in `services/research_service.py`. Field and filename values below illustrate the schema with a team-defined CSV:
-
-```json
-[
-  {
-    "phase": 4,
-    "section": "Precision, recall and mAP",
-    "title": "Per-class checkpoint evaluation",
-    "file": "team-evaluation.csv",
-    "required_columns": ["class_name", "precision"],
-    "x": "class_name",
-    "y": "precision"
-  }
-]
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-model.txt
 ```
 
-Omit both axes to render the table alone. Use a numeric y field for the optional chart. Validate the manifest and replace the sample mapping only after the corresponding CSV is supplied. Confusion matrices can be mapped as CSV tables. The methodology stages in `views/research.py` can be updated once the final pipeline is agreed.
+The app validates the checkpoint SHA-256 before loading. Default inference settings from Phase 4 are original-image input, 640-pixel inference, confidence 0.2, NMS IoU 0.7, and at most 100 detections. Class IDs are 0 occupied, 1 unoccupied-clean, and 2 unoccupied-dirty. Live inference was run on four test-manifest images and compared with archived Phase 4 outputs; exact evidence is in `TEST_REPORT.md`. The Live Table Detection page reports the selected dataset image, configured checkpoint, output classes/confidences/boxes, and processing trace after inference runs.
+
+Ultralytics requires `opencv-python`; the base requirement now uses that distribution rather than `opencv-python-headless`. The existing validated environment still has both distributions (`opencv-python` 5.1.0.95 and `opencv-python-headless` 4.14.0.94), but `cv2` resolves to 5.1.0 and router preprocessing and detector inference passed. For a clean install, do not add the headless distribution alongside Ultralytics' OpenCV dependency.
+
+## Dataset and preprocessing
+
+The Dataset Explorer and inference page load only `Approved` manifest rows that are not marked as cross-split duplicates. All split labels use the leakage-reviewed `assigned_split`, not the original directory split. Image bytes are decoded through `BytesIO` to support the mounted Windows Drive path.
+
+Phase 2 RGB operators are ported to `core/preprocessing.py`: gamma and adaptive gamma, 1st–99th percentile Lab luminance stretch, CLAHE, Gaussian and median filters, and Canny edges. The final Phase 4 detector policy still uses identity preprocessing. The Phase 4c router is wired through the frozen policy and its SHA-verified `quality_router.joblib`; adaptive routing remains explicitly exploratory, and its score is not calibrated.
+
+## Research CSVs and interpretation
+
+`data/experiments/manifest.json` maps actual Phase 1/2/3/4/4b/4c CSVs to Experiment Studio and Research & Conclusions. Each mapping declares required columns; invalid paths, missing files, unreadable CSVs, and malformed mappings surface errors rather than sample results.
+
+Phase 4 metrics use a historical test split that was previously inspected, so they are not pristine independent-test evidence. Phase 4b/4c synthetic-corruption results do not prove robustness to real camera conditions. A validated persistent-ID tracker for arbitrary uploaded video and independent annotated evaluation remain future work.

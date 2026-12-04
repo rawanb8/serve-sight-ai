@@ -31,9 +31,11 @@ def test_csv_validation(tmp_path, contents, message):
         read_csv(sample, ["score"])
 
 
-def test_pending_research_files():
+def test_real_research_manifest_is_mapped():
     settings = load_settings()
-    assert read_manifest(settings) == ([], [])
+    artifacts, errors = read_manifest(settings)
+    assert not errors
+    assert len(artifacts) >= 5
     metadata = ResearchArtifact(4, "Precision, recall and mAP", "Pending", "missing.csv", ("recall",))
     with pytest.raises(ValueError, match="pending"):
         read_artifact(settings, metadata)
@@ -41,7 +43,7 @@ def test_pending_research_files():
 
 def test_research_paths_are_confined():
     metadata = ResearchArtifact(1, "Dataset overview and distribution", "Invalid", "../private.csv", ("class",))
-    with pytest.raises(ValueError, match="stay within"):
+    with pytest.raises(ValueError, match="stay inside"):
         read_artifact(load_settings(), metadata)
 
 
@@ -55,4 +57,6 @@ def test_manifest_maps_a_valid_research_csv(tmp_path, monkeypatch):
     (tmp_path / "fixture.csv").write_text("label,value\ntest,1\n", encoding="utf-8")
     artifacts, errors = read_manifest(settings)
     assert len(artifacts) == len(errors) == 1
+    monkeypatch.setattr("services.research_service.resource_path",
+                        lambda relative, *, must_exist=True: tmp_path / relative)
     assert read_artifact(settings, artifacts[0])["value"].tolist() == [1]

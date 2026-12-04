@@ -1,7 +1,7 @@
 {
   "name": "TableSense",
   "subtitle": "Intelligent Restaurant Monitoring",
-  "mode": "demo",
+  "mode": "model",
   "classes": {"0": "occupied", "1": "unoccupied-clean", "2": "unoccupied-dirty"},
   "statuses": {
     "occupied": {"label": "Occupied", "color": "#8A5B16", "background": "#F4E6C7"},

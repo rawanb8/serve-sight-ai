@@ -1,5 +1,5 @@
 streamlit>=1.56,<2
-opencv-python-headless>=4.10,<5
+opencv-python>=4.10,<6
 Pillow>=11,<13
 numpy>=1.26,<3
 pandas>=2.2,<3

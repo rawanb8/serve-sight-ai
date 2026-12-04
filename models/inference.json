@@ -4,5 +4,6 @@
   "image_size": 640,
   "confidence": 0.2,
   "nms_iou": 0.7,
-  "max_det": 100
+  "max_det": 100,
+  "checkpoint_sha256": "62d126fc40a9bdbd380a12e119c5d085dc9ff62942a2464ca902d30ade86f76c"
 }

@@ -1,1 +1,92 @@
-[]
+[
+  {
+    "phase": 1,
+    "section": "Dataset overview and distribution",
+    "title": "Phase 1 v2 dataset inventory",
+    "file": "results/phase1_v2/metrics/dataset_summary.csv",
+    "required_columns": ["dataset", "images", "mean_intensity", "contrast", "laplacian", "entropy"],
+    "x": "dataset",
+    "y": "images"
+  },
+  {
+    "phase": 1,
+    "section": "Brightness and contrast",
+    "title": "Brightness and contrast by source dataset",
+    "file": "results/metrics/brightness_contrast_summary.csv",
+    "required_columns": ["dataset", "total_images", "avg_brightness", "avg_contrast", "avg_dynamic_range"],
+    "x": "dataset",
+    "y": "avg_brightness"
+  },
+  {
+    "phase": 2,
+    "section": "Feature eligibility and variance",
+    "title": "Phase 2 eligible feature quality",
+    "file": "phase2/v2/features/feature_quality_report.csv",
+    "required_columns": ["feature", "missing", "std", "constant", "group", "eligible_core"],
+    "x": "feature",
+    "y": "std"
+  },
+  {
+    "phase": 2,
+    "section": "Segmentation feature measurements",
+    "title": "Phase 2 ROI segmentation comparison",
+    "file": "phase2/v2/features/segmentation_comparison.csv",
+    "required_columns": ["class_name", "method", "refinement", "foreground_ratio", "component_density", "largest_component_ratio"],
+    "x": "method",
+    "y": "foreground_ratio"
+  },
+  {
+    "phase": 2,
+    "section": "Preprocessing comparison",
+    "title": "Phase 2 adaptive gamma versus baseline",
+    "file": "phase2/v2/preprocessing/preprocessing_summary.csv",
+    "required_columns": ["configuration", "brightness", "contrast", "lap_var", "edge_density", "clipping", "ssim"],
+    "x": "configuration",
+    "y": "ssim"
+  },
+  {
+    "phase": 3,
+    "section": "Experimental comparisons",
+    "title": "Phase 3 detector comparison on the leakage-reviewed validation split",
+    "file": "phase3/outputs/20261204_corrected_phase3/yolo_validation_comparison.csv",
+    "required_columns": ["model", "split", "mAP50", "mAP50_95", "macro_precision", "macro_recall", "macro_F1", "checkpoint", "input_policy", "imgsz", "ms_per_image"],
+    "x": "model",
+    "y": "mAP50"
+  },
+  {
+    "phase": 4,
+    "section": "Precision, recall and mAP",
+    "title": "Final YOLO per-class historical-test metrics",
+    "file": "phase4/outputs/20261204_011827_962523/final_evaluation/yolo_per_class.csv",
+    "required_columns": ["class_id", "class_name", "precision", "recall", "F1", "AP50", "AP50_95"],
+    "x": "class_name",
+    "y": "F1"
+  },
+  {
+    "phase": 4,
+    "section": "Performance comparisons",
+    "title": "Recorded synthetic-corruption robustness",
+    "file": "phase4/outputs/20261204_011827_962523/robustness/robustness_metrics.csv",
+    "required_columns": ["model", "corruption", "severity", "value", "metric", "baseline", "score", "images"],
+    "x": "corruption",
+    "y": "score"
+  },
+  {
+    "phase": 5,
+    "section": "Paired restoration comparisons",
+    "title": "Phase 4b paired historical-test comparison",
+    "file": "phase4b/outputs/20261204_095212_032740/robustness/historical_paired_comparison.csv",
+    "required_columns": ["kind", "severity", "selected", "mAP50_before", "mAP50_after", "macro_F1_before", "macro_F1_after"],
+    "x": "kind",
+    "y": "mAP50_after"
+  },
+  {
+    "phase": 6,
+    "section": "Gate calibration",
+    "title": "Phase 4c validation gate selection",
+    "file": "phase4c/outputs/20261204_112431_834520/robustness/gate_selection.csv",
+    "required_columns": ["gate", "combined_gain", "clean_ok", "ap_ok", "eligible", "selected"],
+    "x": "gate",
+    "y": "combined_gain"
+  }
+]

@@ -3,16 +3,20 @@ import json
 from core.contracts import ResearchArtifact
 from services.csv_service import read_csv
 from utils.paths import ROOT, inside
+from utils.resources import resource_path
 
 
 PHASES = {
     1: ("Dataset & image quality", ("Dataset overview and distribution", "Brightness and contrast",
                                     "Noise, blur and image quality")),
-    2: ("Image enhancement", ("Gamma correction and contrast stretching", "CLAHE and spatial filtering",
-                              "Edge detection and image quality comparisons")),
+    2: ("Image preparation and features", ("Feature eligibility and variance",
+                                          "Segmentation feature measurements",
+                                          "Preprocessing comparison")),
     3: ("Experimental methodology", ("Experimental comparisons", "Finalized methodology")),
     4: ("Model evaluation", ("Model configurations", "Precision, recall and mAP",
                              "Confusion matrix and per-class results", "Performance comparisons")),
+    5: ("Targeted restoration · Phase 4b", ("Paired restoration comparisons", "Robustness conditions")),
+    6: ("Automatic quality routing · Phase 4c", ("Gate calibration", "Adaptive policy evidence")),
 }
 
 
@@ -21,7 +25,7 @@ def read_manifest(settings):
     try:
         entries = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return [], []
+        return [], [f"The research manifest is missing: {path}"]
     except (OSError, UnicodeError, ValueError):
         return [], ["The research manifest could not be read."]
     if not isinstance(entries, list):
@@ -30,7 +34,7 @@ def read_manifest(settings):
     for number, entry in enumerate(entries, 1):
         try:
             artifact = ResearchArtifact(**entry)
-            if artifact.section not in PHASES[artifact.phase][1]:
+            if artifact.phase not in PHASES or artifact.section not in PHASES[artifact.phase][1]:
                 raise ValueError
             columns = artifact.required_columns
             if not isinstance(columns, list) or not columns or any(
@@ -49,7 +53,7 @@ def read_manifest(settings):
 
 
 def artifact_path(settings, artifact):
-    return inside(inside(ROOT, settings.research["directory"]), artifact.file)
+    return resource_path(artifact.file, must_exist=False)
 
 
 def read_artifact(settings, artifact):

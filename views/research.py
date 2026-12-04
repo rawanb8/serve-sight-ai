@@ -23,7 +23,7 @@ with st.container(border=True, key="card_methodology"):
               "Structured detections", "Tracking & alerts")
     st.html('<ol class="ts-flow" aria-label="Analysis methodology stages">'
             + "".join(f"<li>{name}</li>" for name in stages) + "</ol>")
-    st.caption("RGB decoding and video sampling are implemented. Final preprocessing, model evaluation and tracking await research artifacts.")
+    st.caption("Approved image/annotation browsing, notebook-derived image operators and the Phase 4 model are integrated. Video table identity tracking remains unavailable for arbitrary uploaded footage.")
 
 artifacts, errors = read_manifest(settings)
 for message in errors:
@@ -36,8 +36,10 @@ with st.container(border=True, key="card_research_phase"):
     title, sections = PHASES[phase]
     panel_title(title)
     relevant = [item for item in artifacts if item.phase == phase]
-    if not relevant:
+    if not relevant and not errors:
         empty("Research artifacts pending", "Completed datasets and evaluation results will appear once they’re mapped in the research manifest.")
+    elif not relevant:
+        st.info("Research artifacts cannot be listed until the manifest errors above are resolved.")
     for name in sections:
         entries = [item for item in relevant if item.section == name]
         with st.expander(name, expanded=bool(entries)):

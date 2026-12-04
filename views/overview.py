@@ -1,95 +1,72 @@
-from collections import Counter
-from html import escape
+import json
 
+import pandas as pd
 import streamlit as st
 
-from components.charts import distribution, occupancy
-from components.empty_states import empty
 from components.headers import heading, section
-from components.metrics import metrics, table_metrics
-from components.status_cards import service_log, table_grid
-from core.contracts import AlertState, Mode, Status, utc_now
-from services.session_service import context, history
+from services.session_service import context
+from utils.resources import resource_path, resolve_data_root
 
 
 settings, mode = context()
-ledger = history()
-latest = st.session_state.get(f"latest:{mode}")
-if not ledger.current and latest is None:
-    heading("Restaurant overview", "Your dining room’s latest table observations will appear here.",
-            mode, featured=True)
-    empty("Ready for the first analysis", "Analyze an image or sample a video in Model mode to populate the overview.")
+heading("Restaurant overview", "Research-backed dataset and detector status · no simulated live activity.", mode,
+        featured=True)
+root, source = resolve_data_root()
+st.caption(f"Resource source: {source}")
+if root is None:
+    st.error(source)
     st.stop()
 
-counts = ledger.counts if ledger.current else Counter(item.status for item in latest[0])
-total = sum(counts.values())
-occupied = counts[Status.OCCUPIED]
-dirty = counts[Status.DIRTY]
-rate = ledger.occupancy_rate if ledger.current else (occupied / total if total else None)
-pending = sum(alert.state == AlertState.PENDING for alert in ledger.cleaning.alerts)
-if total:
-    summary = f"{occupied} of {total} tables occupied · {dirty} {'table needs' if dirty == 1 else 'tables need'} cleaning."
-else:
-    summary = "The latest analysis contains no table detections."
-heading("Restaurant overview", summary, mode, featured=True)
-metrics(table_metrics(settings, counts) + [
-    ("Occupancy rate", "—" if rate is None else f"{rate:.0%}", "#8F651F"),
-    ("Pending alerts", pending, settings.status(Status.DIRTY)["color"]),
-])
-if not ledger.current:
-    st.caption(f"Latest analysis · {latest[1]} · persistent table IDs require a configured tracker.")
+try:
+    summary_path = resource_path("results/phase1_v2/metrics/dataset_summary.csv")
+    summary = pd.read_csv(summary_path)
+    class_counts_path = resource_path("results/phase1_v2/metrics/class_counts.csv")
+    class_counts = pd.read_csv(class_counts_path)
+    required = {"dataset", "images"}
+    if not required.issubset(summary.columns):
+        raise ValueError("Phase 1 dataset summary does not contain dataset and images columns.")
+    if not {"class_name", "annotations"}.issubset(class_counts.columns):
+        raise ValueError("Phase 1 annotation summary does not contain class_name and annotations columns.")
+except (OSError, ValueError, UnicodeError, pd.errors.ParserError) as error:
+    st.error(f"Verified dataset statistics are unavailable: {error}")
+    st.stop()
 
-floor, service = st.columns([1.55, 1], gap="medium")
-with floor:
-    with st.container(border=True, key="card_table_status"):
-        section("Dining room floor", "Illustrative layout · table positions are schematic." if ledger.current else None)
-        if ledger.current:
-            table_grid(settings, ledger, utc_now(), simulated=mode == Mode.DEMO)
-        else:
-            empty("Table identities pending", "A configured tracker will attach persistent IDs to table observations.", compact=True)
-    with st.container(border=True, key="card_occupancy"):
-        section("Occupancy history")
-        points = [(date, rate) for date, rate in ledger.occupancy if rate is not None]
-        if len(points) >= 2:
-            occupancy(points)
-        else:
-            empty("Occupancy history is building", "The trend appears after two occupancy observations.", compact=True)
+total_images = int(pd.to_numeric(summary["images"], errors="raise").sum())
+total_annotations = int(pd.to_numeric(class_counts["annotations"], errors="raise").sum())
+metric_columns = st.columns(4)
+metric_columns[0].metric("Indexed images", f"{total_images:,}")
+metric_columns[1].metric("Source datasets", f"{summary['dataset'].nunique():,}")
+metric_columns[2].metric("Recorded annotations", f"{total_annotations:,}")
+metric_columns[3].metric("Dataset version", "Phase 1 v2")
 
-with service:
-    with st.container(border=True, key="card_distribution"):
-        section("Status distribution")
-        if counts:
-            with st.container(key="service_mix"):
-                graph, breakdown = st.columns([1, 1.16], gap="small", vertical_alignment="center")
-                with graph:
-                    distribution(settings, counts)
-                with breakdown:
-                    rows = []
-                    for status in Status:
-                        if counts[status]:
-                            style = settings.status(status)
-                            rows.append(
-                                f'<li style="--status:{style["color"]}">'
-                                f'<span>{escape(style["label"])}</span><strong>{counts[status]}</strong></li>'
-                            )
-                    st.html('<ul class="ts-status-breakdown" aria-label="Tables by status">' + "".join(rows) + "</ul>")
-        else:
-            empty("No detections", "No tables met the analysis criteria.", compact=True)
+chart, evaluation = st.columns([1.3, 1], gap="medium")
+with chart:
+    with st.container(border=True):
+        section("Verified dataset inventory", "Phase 1 v2 · project CSV")
+        st.bar_chart(summary.set_index("dataset")["images"], y_label="Images")
+        st.dataframe(summary, hide_index=True, width="stretch")
+with evaluation:
+    with st.container(border=True):
+        section("Recorded detector evaluation", "Phase 4 · historical test")
+        try:
+            metrics_path = resource_path("phase4/outputs/20261204_011827_962523/final_system_metrics.json")
+            data = json.loads(metrics_path.read_text(encoding="utf-8"))
+            detector = data["detector_metrics"]
+            st.metric("mAP@0.50", f"{detector['mAP50']:.1%}")
+            st.metric("Macro F1", f"{detector['macro_F1']:.1%}")
+            st.metric("Dirty-table recall", f"{detector['dirty_recall']:.1%}")
+            st.caption(f"{data['evaluation_split']} · {data['test_images']} images · "
+                       f"{data['test_rois']} annotated regions")
+            st.warning("Historical test results were previously inspected; they are not a pristine independent estimate.")
+        except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
+            st.error(f"Recorded Phase 4 evaluation could not be read: {error}")
 
-    with st.container(border=True, key="card_recent"):
-        section("Recent activity", "Table changes and cleaning events · UTC")
-        recent = []
-        for item in ledger.transitions:
-            current = settings.status(item.observation.status)
-            previous = settings.status(item.previous)
-            recent.append((item.observation.when, item.observation.table_id,
-                           f"{previous['label']} → {current['label']}", current["color"]))
-        for alert in ledger.cleaning.alerts:
-            for event in alert.events:
-                status = Status.AVAILABLE if event.state == AlertState.RESOLVED else Status.DIRTY
-                recent.append((event.when, alert.table_id, f"{alert.type} · {event.state}",
-                               settings.status(status)["color"]))
-        if recent:
-            service_log(sorted(recent, reverse=True)[:5])
-        else:
-            empty("Service log is clear", "Table changes and cleaning alerts will appear as they are recorded.", compact=True)
+with st.container(border=True):
+    section("Presentation workflow", "Each figure below is traceable to a project resource.")
+    st.markdown(
+        "- Dataset Explorer: approved manifest, raw images and ground-truth labels.\n"
+        "- Image Processing Lab: the recorded image-processing operators.\n"
+        "- Adaptive Pipeline: Phase 4c router and frozen gate, marked exploratory.\n"
+        "- Live Table Detection: local checkpoint predictions on the selected dataset image."
+    )
+    st.page_link("views/dataset_explorer.py", label="Open approved dataset", icon=":material/database:")

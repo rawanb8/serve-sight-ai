@@ -2,7 +2,7 @@ from html import escape
 
 import streamlit as st
 
-from core.detection import model_spec
+from core.detection import missing_model_dependencies, model_spec
 from services.session_service import start
 
 
@@ -26,9 +26,12 @@ def sidebar(settings, pages, selected):
             else:
                 st.page_link(page, label=page.title, icon=f":material/{icon}:", width="stretch")
         st.html('<div class="ts-nav-label ts-runtime">ANALYSIS SETTINGS</div>')
-        st.selectbox("Analysis mode", ("demo", "model"), key="mode",
-                     format_func=lambda value: "Demo mode" if value == "demo" else "Model mode")
+        st.selectbox("Analysis mode", ("model",), key="mode", format_func=lambda _: "Live model",
+                     disabled=True)
         spec, _ = model_spec(settings)
-        available = "Local artifacts ready" if spec else "Model integration pending"
+        missing = missing_model_dependencies()
+        available = ("Model configuration pending" if spec is None else
+                     f"Runtime packages missing: {', '.join(missing)}" if missing else
+                     "Model configuration loaded on inference")
         st.html(f'<div class="ts-model"><span></span>{available}</div>')
         st.html('<div class="ts-project">IMAGE PROCESSING PROJECT<br><strong>Phase 5 · Table Monitoring</strong></div>')

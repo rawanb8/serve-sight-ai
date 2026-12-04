@@ -1,6 +1,8 @@
 """Trusted local YOLO adapter. Importing this module never imports Ultralytics."""
 import json
+import hashlib
 from dataclasses import dataclass
+from importlib.util import find_spec
 from math import ceil, floor
 from typing import Protocol
 
@@ -14,6 +16,8 @@ from utils.paths import ROOT, inside
 class InferenceOptions:
     confidence: float = 0.35
     image_size: int = 640
+    iou: float = 0.7
+    max_det: int = 100
 
 
 class Detector(Protocol):
@@ -27,6 +31,13 @@ class ModelSpec:
     revision: tuple[int, int]
     image_size: int
     confidence: float
+    iou: float
+    max_det: int
+    checkpoint_sha256: str
+
+
+def missing_model_dependencies() -> tuple[str, ...]:
+    return tuple(name for name in ("torch", "ultralytics") if find_spec(name) is None)
 
 
 def model_spec(settings):
@@ -39,19 +50,32 @@ def model_spec(settings):
         file_info = weights.stat()
         size = data["image_size"]
         confidence = data["confidence"]
+        iou = data["nms_iou"]
+        max_det = data["max_det"]
+        checkpoint_sha256 = data["checkpoint_sha256"]
         if (data["preprocessing"] != "identity" or data["classes"] != settings.classes
                 or type(size) is not int or not 32 <= size <= 4096
-                or type(confidence) not in (int, float) or not 0 <= confidence <= 1):
+                or type(confidence) not in (int, float) or not 0 <= confidence <= 1
+                or type(iou) not in (int, float) or not 0 <= iou <= 1
+                or type(max_det) is not int or max_det < 1
+                or not isinstance(checkpoint_sha256, str) or len(checkpoint_sha256) != 64):
             raise ValueError
     except (OSError, KeyError, TypeError, ValueError):
         return None, "Check model settings, preprocessing and class mapping."
-    return ModelSpec(str(weights), (file_info.st_mtime_ns, file_info.st_size), size, confidence), "Local artifacts configured"
+    return ModelSpec(str(weights), (file_info.st_mtime_ns, file_info.st_size),
+                     size, confidence, iou, max_det, checkpoint_sha256), "Local artifacts configured"
 
 
 class YoloDetector:
-    def __init__(self, weights):
+    def __init__(self, weights, expected_sha256):
         from ultralytics import YOLO
 
+        digest = hashlib.sha256()
+        with open(weights, "rb") as checkpoint:
+            for block in iter(lambda: checkpoint.read(1024 * 1024), b""):
+                digest.update(block)
+        if digest.hexdigest() != expected_sha256:
+            raise ValueError("Checkpoint SHA-256 does not match the final Phase 4 inference configuration.")
         self.model = YOLO(weights, task="detect")
         if self.model.names != {index: status.value for index, status in CLASS_MAP.items()}:
             raise ValueError("Checkpoint labels must match the configured class map.")
@@ -59,7 +83,10 @@ class YoloDetector:
     def predict(self, prepared, options, original_size, timestamp=None):
         # Ultralytics expects BGR for ndarray input and handles its own letterboxing.
         bgr = np.asarray(prepared.inference)[:, :, ::-1].copy()
-        result = self.model.predict(bgr, conf=options.confidence, imgsz=options.image_size, verbose=False)[0]
+        result = self.model.predict(
+            bgr, conf=options.confidence, imgsz=options.image_size,
+            iou=options.iou, max_det=options.max_det, verbose=False
+        )[0]
         width, height = original_size
         detections = []
         for index, row in enumerate(result.boxes.data.cpu().tolist()):

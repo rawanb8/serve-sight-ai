@@ -21,8 +21,6 @@ pages = [st.Page(f"views/{file}.py", title=title) for file, title in (
     ("image_lab", "Image Processing Lab"), ("adaptive_pipeline", "Adaptive Pipeline"),
     ("live_detection", "Live Table Detection"), ("experiments", "Experiment Studio"),
     ("evaluation", "Model Evaluation"), ("research", "Research & Conclusions"),
-    ("image_analysis", "Image Analysis"), ("video_monitoring", "Video Monitoring"),
-    ("activity_alerts", "Activity & Alerts"),
 )]
 selection = st.navigation(pages, position="hidden")
 sidebar(settings, pages, selection)
