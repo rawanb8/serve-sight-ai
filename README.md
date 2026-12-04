@@ -5,6 +5,7 @@
 Intelligent Restaurant Monitoring · Image Processing Project, Phase 5
 
 TableSense is a Streamlit application for inspecting restaurant images, reviewing sampled video frames and managing table-cleaning alerts. The project runs with bundled synthetic fixtures and supports uploads while the research phases are being finalized.
+The final application also exposes the verified dataset, Phase 4 evaluation, Phase 4b restoration policy and Phase 4c adaptive-routing evidence.
 
 ## Run on Windows
 
@@ -65,3 +66,15 @@ docs/                   Architecture, integration, design and review notes
 - The three supported classes are occupied, unoccupied-clean and unoccupied-dirty. Servicing requests, empty plates and refills are future extensions.
 
 See the [architecture](docs/architecture.md), [design system](docs/design_system.md) and [verification notes](docs/verification.md).
+
+## Final research sections
+
+The presentation navigation contains eight sections: Restaurant Overview, Dataset Explorer, Image Processing Lab, Adaptive Pipeline, Live Table Detection, Experiment Studio, Model Evaluation, and Research & Conclusions. Legacy workflows remain available for session compatibility.
+
+Set `SERVESIGHT_DATA_ROOT` to `G:\My Drive\ServeSightAI` or the resolved `.shortcut-targets-by-id` Drive path. The app may also use the ignored `presentation_cache/` directory.
+
+```powershell
+$env:SERVESIGHT_DATA_ROOT = 'G:\.shortcut-targets-by-id\1sQSQLROy_bqk-zonR8cynFMWiXwYwGEM\ServeSightAI'
+.\.venv\Scripts\python.exe scripts\prepare_presentation_cache.py --source $env:SERVESIGHT_DATA_ROOT --apply
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```

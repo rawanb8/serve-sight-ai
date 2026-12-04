@@ -6,7 +6,7 @@ from core.detection import model_spec
 from services.session_service import start
 
 
-ICONS = ("table_restaurant", "image_search", "videocam", "notifications", "science")
+ICONS = ("table_restaurant", "database", "tune", "route", "videocam", "experiment", "analytics", "school")
 
 
 def sidebar(settings, pages, selected):
@@ -19,7 +19,7 @@ def sidebar(settings, pages, selected):
         </div>
         <div class="ts-nav-label">WORKSPACE</div>
         """)
-        for page, icon in zip(pages, ICONS, strict=True):
+        for page, icon in zip(pages[:8], ICONS, strict=True):
             if page.url_path == selected.url_path:
                 with st.container(key="current_navigation"):
                     st.page_link(page, label=page.title, icon=f":material/{icon}:", width="stretch")

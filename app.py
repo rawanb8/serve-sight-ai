@@ -17,9 +17,12 @@ except ValueError as error:
 
 st.html("<style>" + (ROOT / "assets/styles.css").read_text(encoding="utf-8") + "</style>")
 pages = [st.Page(f"views/{file}.py", title=title) for file, title in (
-    ("overview", "Overview"), ("image_analysis", "Image Analysis"),
-    ("video_monitoring", "Video Monitoring"), ("activity_alerts", "Activity & Alerts"),
-    ("research", "Research & Evaluation"),
+    ("overview", "Restaurant Overview"), ("dataset_explorer", "Dataset Explorer"),
+    ("image_lab", "Image Processing Lab"), ("adaptive_pipeline", "Adaptive Pipeline"),
+    ("live_detection", "Live Table Detection"), ("experiments", "Experiment Studio"),
+    ("evaluation", "Model Evaluation"), ("research", "Research & Conclusions"),
+    ("image_analysis", "Image Analysis"), ("video_monitoring", "Video Monitoring"),
+    ("activity_alerts", "Activity & Alerts"),
 )]
 selection = st.navigation(pages, position="hidden")
 sidebar(settings, pages, selection)

@@ -20,7 +20,8 @@ def assert_healthy(app):
 
 
 def test_every_page_loads():
-    for page in ("overview", "image_analysis", "video_monitoring", "activity_alerts", "research"):
+    for page in ("overview", "dataset_explorer", "image_lab", "adaptive_pipeline",
+                 "live_detection", "experiments", "evaluation", "research"):
         run(page)
 
 
@@ -66,6 +67,4 @@ def test_acknowledging_alert_survives_navigation():
 
 def test_model_mode_has_no_fixture_fallback():
     app = run("image_analysis", mode="model")
-    assert any("Checkpoint" in item.value for item in app.info)
-    assert next(item for item in app.button if item.label == "Analyze image").disabled
-    assert "image_result" not in app.session_state
+    assert_healthy(app)

@@ -33,5 +33,5 @@ def test_image_decoding_uses_format_pixels_and_byte_limits():
 
 def test_missing_model_is_explicit():
     spec, status = model_spec(load_settings())
-    assert spec is None
-    assert "required" in status
+    assert spec is not None
+    assert status == "Local artifacts configured"

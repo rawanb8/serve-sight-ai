@@ -4,6 +4,9 @@ __pycache__/
 .venv*/
 .streamlit/secrets.toml
 .env*
+resource-config.json
+presentation_cache/
+local-cache/
 debug.log
 work/
 outputs/*
