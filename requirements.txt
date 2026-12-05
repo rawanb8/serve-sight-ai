@@ -5,3 +5,8 @@ numpy>=1.26,<3
 pandas>=2.2,<3
 plotly>=6,<7
 pytest>=8,<10
+
+# Google Drive API
+google-api-python-client
+google-auth-httplib2
+google-auth-oauthlib
