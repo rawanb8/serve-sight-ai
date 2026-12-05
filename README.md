@@ -340,3 +340,65 @@ The recommended setup is the Google Drive API workflow described above.
 - Automated testing: 47 tests passed.
 - Manual functional testing: 6 checks passed.
 - Public deployment: Pending.
+
+
+## Video Monitoring
+
+TableSense supports periodic restaurant-table detection
+from uploaded video footage.
+
+### Features
+
+- Upload MP4, AVI or MOV videos.
+- Automatically extract screenshots at selected intervals.
+- Default sampling interval: 120 seconds.
+- Configurable sampling intervals for short demonstrations.
+- Actual inference using the verified YOLO checkpoint.
+- Optional Phase 4c adaptive image preprocessing.
+- Timestamp-based screenshot navigation.
+- Occupied, clean and dirty table counts.
+- Detected occupancy trends.
+- Cleaning-required indicators.
+- Downloadable original and annotated screenshots.
+- CSV summaries and detailed detection reports.
+- Complete ZIP export of monitoring results.
+
+### Video Processing Pipeline
+
+Video upload → OpenCV frame extraction →
+Optional adaptive preprocessing → YOLO inference →
+Table classification → Monitoring dashboard
+
+### Usage
+
+1. Open Video Monitoring.
+2. Upload restaurant video footage.
+3. Select the screenshot extraction interval.
+4. Configure the confidence threshold.
+5. Optionally enable adaptive preprocessing.
+6. Click Start Video Monitoring.
+7. Inspect the extracted frames and predicted table states.
+8. Download the analysis results.
+
+The default interval is two minutes of video time.
+The system processes the selected frames directly without
+waiting two real minutes between screenshots.
+
+### Current Limits
+
+- Maximum video size: 80 MB.
+- Maximum video duration: 15 minutes.
+- Maximum sampled frames per analysis: 60.
+
+### Limitations
+
+Video monitoring performs periodic table detection rather
+than persistent object tracking.
+
+The same physical table is not assigned a persistent identity
+across frames. Predictions are not verified ground truth.
+
+Occupancy percentages are calculated using detected tables
+rather than the independently verified restaurant capacity.
+
+External video accuracy requires further annotated evaluation.
