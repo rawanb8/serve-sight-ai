@@ -1,17 +1,37 @@
+# Python cache
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# Python virtual environments
 .venv*/
+
+# Private configuration
 .streamlit/secrets.toml
 .env*
 !.env.example
 resource-config.json
+
+# Google Drive API security
+credentials.json
+token.json
+client_secret*.json
+.credentials/
+
+# Local resource caches
 presentation_cache/
 local-cache/
+drive_cache/
+
+# Logs and temporary files
 debug.log
 work/
+
+# Generated outputs
 outputs/*
 !outputs/.gitkeep
+
+# Downloaded models
 models/*
 !models/.gitkeep
 !models/inference.json
