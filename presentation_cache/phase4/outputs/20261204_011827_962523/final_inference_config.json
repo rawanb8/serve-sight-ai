@@ -1,0 +1,17 @@
+{
+  "pipeline": "YOLO_only",
+  "checkpoint": "/content/drive/MyDrive/ServeSightAI/phase3/outputs/20261203_120705_820525/yolo_baseline/train/weights/best.pt",
+  "sha256": "62d126fc40a9bdbd380a12e119c5d085dc9ff62942a2464ca902d30ade86f76c",
+  "input_policy": "original",
+  "imgsz": 640,
+  "confidence": 0.2,
+  "nms_iou": 0.7,
+  "max_det": 100,
+  "class_names": {
+    "0": "occupied",
+    "1": "unoccupied-clean",
+    "2": "unoccupied-dirty"
+  },
+  "hybrid_enabled": false,
+  "hierarchy_enabled": false
+}

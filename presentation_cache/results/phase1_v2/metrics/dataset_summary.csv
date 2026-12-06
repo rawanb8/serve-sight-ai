@@ -1,0 +1,6 @@
+dataset,images,width,height,mean_intensity,contrast,laplacian,entropy
+louis_dirty_table,4966,512.0,512.0,115.38,55.83,462.62,7.47
+restaurant_surveillance,3000,640.0,640.0,142.93,68.21,2489.9,7.77
+table_cleanliness,2683,640.0,640.0,144.25,61.98,2788.79,7.5
+table_detection,1711,640.0,640.0,113.34,57.86,551.43,7.66
+universal_dirty_tables,1467,640.0,640.0,123.55,52.45,1467.79,7.57

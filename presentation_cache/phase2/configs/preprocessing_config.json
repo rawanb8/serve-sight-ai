@@ -1,0 +1,34 @@
+{
+    "method": "Baseline",
+    "parameters": {},
+    "color_mode": "RGB",
+    "dtype": "uint8",
+    "pixel_range": [
+        0,
+        255
+    ],
+    "accept_variable_dimensions": true,
+    "preserve_original_dimensions": true,
+    "preserve_aspect_ratio": true,
+    "resize_during_preprocessing": false,
+    "model_input_size": [
+        640,
+        640
+    ],
+    "model_resize_method": "letterbox",
+    "normalization": "YOLO model loader",
+    "enhancement_enabled": false,
+    "gamma_convention": "s=255*(r/255)**gamma; gamma<1 brightens",
+    "fallback_enhancement": {
+        "method": "Gamma",
+        "gamma": 0.7,
+        "enabled": false
+    },
+    "resolution_experiment_scales": [
+        1.0,
+        0.75,
+        0.5,
+        0.25
+    ],
+    "decision_status": "Conservative baseline; enhancement and model input resolution require downstream task validation."
+}

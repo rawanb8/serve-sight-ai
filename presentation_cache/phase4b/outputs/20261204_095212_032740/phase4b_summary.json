@@ -1,0 +1,24 @@
+{
+  "policy": {
+    "gaussian_noise": "median_3",
+    "impulse_noise": "median_3",
+    "brightness": "gamma_065",
+    "contrast": "none"
+  },
+  "historical_test_completed": true,
+  "model_unchanged": true,
+  "device": "0",
+  "versions": {
+    "ultralytics": "8.4.226",
+    "opencv": "4.14.0",
+    "numpy": "2.4.6",
+    "sklearn": "1.6.1"
+  },
+  "limitations": [
+    "Historical test is not pristine",
+    "Synthetic corruption type is known; no automatic quality detector validated",
+    "One deterministic corruption realization per image and condition",
+    "No retraining, resolution tuning or hybrid classification",
+    "No independent external evaluation"
+  ]
+}

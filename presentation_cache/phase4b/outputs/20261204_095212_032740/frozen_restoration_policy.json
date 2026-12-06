@@ -1,0 +1,11 @@
+{
+  "policy": {
+    "gaussian_noise": "median_3",
+    "impulse_noise": "median_3",
+    "brightness": "gamma_065",
+    "contrast": "none"
+  },
+  "selection_split": "valid",
+  "routing": "known_synthetic_corruption_type_only",
+  "checkpoint_sha256": "62d126fc40a9bdbd380a12e119c5d085dc9ff62942a2464ca902d30ade86f76c"
+}

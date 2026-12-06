@@ -1,0 +1,33 @@
+{
+  "historical_test_completed": true,
+  "gate": 0.5,
+  "model_unchanged": true,
+  "router_artifact": "/content/drive/MyDrive/ServeSightAI/phase4c/outputs/20261204_112431_834520/quality_router.joblib",
+  "router_sha256": "08bc5943d18195757dae1cf4529c5a0c827dc23f9db843686fd7c98f892b94c8",
+  "checkpoint": "/content/drive/MyDrive/ServeSightAI/phase3/outputs/20261203_120705_820525/yolo_baseline/train/weights/best.pt",
+  "checkpoint_sha256": "62d126fc40a9bdbd380a12e119c5d085dc9ff62942a2464ca902d30ade86f76c",
+  "imgsz": 640,
+  "confidence": 0.2,
+  "nms_iou": 0.7,
+  "max_det": 100,
+  "policy_source": "/content/drive/MyDrive/ServeSightAI/phase4b/outputs/20261204_095212_032740/frozen_restoration_policy.json",
+  "device": "0",
+  "versions": {
+    "ultralytics": "8.4.226",
+    "opencv": "4.14.0",
+    "numpy": "2.4.6",
+    "sklearn": "1.6.1"
+  },
+  "limitations": [
+    "Historical test previously inspected",
+    "Single synthetic corruption realization per image and condition",
+    "Synthetic-to-real quality routing not established",
+    "Mixed degradations not evaluated",
+    "No restoration for blur or resolution loss",
+    "Router confidence is not calibrated probability"
+  ],
+  "historical_combined_gain_pp": 7.635289307934422,
+  "historical_clean_guardrail": true,
+  "historical_ap_guardrail": true,
+  "historical_positive_evidence": true
+}

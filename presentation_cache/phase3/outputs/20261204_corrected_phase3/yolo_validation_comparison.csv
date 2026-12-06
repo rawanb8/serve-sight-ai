@@ -1,0 +1,3 @@
+model,split,mAP50,mAP50_95,macro_precision,macro_recall,macro_F1,checkpoint,input_policy,imgsz,ms_per_image
+yolo_baseline,valid,0.5996608826632855,0.29778279923411427,0.6154806037631723,0.6354812849184183,0.6163962730618305,/content/drive/MyDrive/ServeSightAI/phase3/outputs/20261203_120705_820525/yolo_baseline/train/weights/best.pt,Baseline,640,451.78329363636254
+yolo_enhanced,valid,0.5904747689674664,0.30379605447081454,0.5583029826084536,0.6734172140070348,0.6079699607576768,/content/drive/MyDrive/ServeSightAI/phase3/outputs/20261203_120705_820525/yolo_enhanced/train2/weights/best.pt,AdaptiveGamma,640,132.40472366507248

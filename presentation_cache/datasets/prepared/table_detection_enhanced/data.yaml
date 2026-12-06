@@ -1,0 +1,9 @@
+path: /content/drive/MyDrive/ServeSightAI/datasets/prepared/table_detection_enhanced
+train: train/images
+val: valid/images
+test: test/images
+nc: 3
+names:
+  0: occupied
+  1: unoccupied-clean
+  2: unoccupied-dirty

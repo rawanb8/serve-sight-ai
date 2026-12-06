@@ -1,0 +1,6 @@
+dataset,total_images,avg_brightness,avg_median_brightness,avg_contrast,avg_dynamic_range,dark_pixels_%,bright_pixels_%
+louis_dirty_table,4966,115.378,113.119,54.582,184.14,13.8,8.0
+restaurant_surveillance,3000,142.949,140.994,69.162,211.851,9.6,26.3
+table_cleanliness,2683,144.241,155.966,61.776,196.386,12.5,24.4
+table_detection,1711,113.35,104.341,57.962,186.301,13.900000000000002,10.5
+universal_dirty_tables,1467,123.555,124.689,50.475,173.644,9.700000000000001,6.6000000000000005

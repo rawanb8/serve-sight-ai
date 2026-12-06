@@ -1,0 +1,70 @@
+{
+  "project": "ServeSightAI",
+  "phase": 4,
+  "run_id": "20261204_011827_962523",
+  "evaluation_split": "historical_test",
+  "test_previously_inspected": true,
+  "test_images": 188,
+  "test_rois": 1148,
+  "detector_metrics": {
+    "mAP50": 0.5246106625545197,
+    "mAP50_95": 0.25260816403510766,
+    "macro_precision": 0.5370298068603153,
+    "macro_recall": 0.6289120586506208,
+    "macro_F1": 0.5698696384771154,
+    "dirty_precision": 0.36,
+    "dirty_recall": 0.5882352941176471,
+    "dirty_F1": 0.4466501240694789,
+    "small_recall": 0.38961038961038963,
+    "small_total": 77,
+    "small_detected": 30
+  },
+  "svm_metrics": {
+    "accuracy": 0.7735191637630662,
+    "balanced_accuracy": 0.7524008449578053,
+    "macro_F1": 0.7217449791944955,
+    "weighted_F1": 0.7919210264866852,
+    "dirty_precision": 0.36996336996337,
+    "dirty_recall": 0.6601307189542484,
+    "dirty_F1": 0.47417840375586856
+  },
+  "exact_cross_split_duplicate_rows": 0,
+  "source_stem_overlap_rows": 0,
+  "robustness_images": 188,
+  "robustness_conditions": 18,
+  "runtime": [
+    {
+      "device": "0",
+      "hardware": "Tesla T4",
+      "images": 30,
+      "load_ms_excludes_first_inference": 100.99420999995345,
+      "mean_inference_ms": 11.089513266612508,
+      "mean_end_to_end_ms": 12.385002866615954,
+      "median_end_to_end_ms": 11.356383500015,
+      "p95_end_to_end_ms": 18.898271549824116,
+      "offline_fps": 80.7428153848492,
+      "model_MB": 6.24817
+    },
+    {
+      "device": "cpu",
+      "hardware": "CPU",
+      "images": 30,
+      "load_ms_excludes_first_inference": 54.877422000117804,
+      "mean_inference_ms": 112.1288791999935,
+      "mean_end_to_end_ms": 113.05697463329427,
+      "median_end_to_end_ms": 111.2924799999746,
+      "p95_end_to_end_ms": 128.12869685003534,
+      "offline_fps": 8.845097821196331,
+      "model_MB": 6.24817
+    }
+  ],
+  "demo_source": "historical_test_demo",
+  "limitations": [
+    "Historical test results were previously inspected; not a pristine independent test.",
+    "Exact-hash/stem audit cannot establish complete scene-level independence.",
+    "Synthetic corruption is not a complete model of real camera degradation.",
+    "SVM metrics use ground-truth ROIs, unlike detector metrics.",
+    "Occlusion requires manual review; external demonstrations are unannotated.",
+    "Deployment readiness requires independent annotated testing and operational acceptance criteria."
+  ]
+}

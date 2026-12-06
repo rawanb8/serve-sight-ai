@@ -1,0 +1,30 @@
+{
+  "project": "ServeSightAI",
+  "phase": 4,
+  "run_id": "20261204_011827_962523",
+  "evaluation_complete": true,
+  "full_robustness_complete": true,
+  "deployment_ready": false,
+  "training_performed": false,
+  "phase3_handoff": "/content/drive/MyDrive/ServeSightAI/phase3/outputs/20261204_corrected_phase3/phase3_optimization_handoff.json",
+  "phase3_handoff_sha256": "0aff763527ce88e4467dcce03b96cb8c18ef7bc29722fbcc93a58c2f07382e2b",
+  "feature_extractor_sha256": "b33e1760832a7908cdfb7b4f34cc4e8cea2f1d98b757b5c36ee31f5efdabdfeb",
+  "svm_artifact": "/content/drive/MyDrive/ServeSightAI/phase3/outputs/20261204_corrected_phase3/classical/optimization_selected_classifier.joblib",
+  "svm_sha256": "f69fff9ac57475b7e8b383d04aee3ee46aeb7c06cad59ae67f80df656f200d4b",
+  "application_config": "/content/drive/MyDrive/ServeSightAI/phase4/outputs/20261204_011827_962523/final_inference_config.json",
+  "metrics": "/content/drive/MyDrive/ServeSightAI/phase4/outputs/20261204_011827_962523/final_system_metrics.json",
+  "software": {
+    "sklearn": "1.6.1",
+    "ultralytics": "8.4.226",
+    "torch": "2.14.1+cu130",
+    "opencv": "4.14.0"
+  },
+  "limitations": [
+    "Historical test results were previously inspected; not a pristine independent test.",
+    "Exact-hash/stem audit cannot establish complete scene-level independence.",
+    "Synthetic corruption is not a complete model of real camera degradation.",
+    "SVM metrics use ground-truth ROIs, unlike detector metrics.",
+    "Occlusion requires manual review; external demonstrations are unannotated.",
+    "Deployment readiness requires independent annotated testing and operational acceptance criteria."
+  ]
+}

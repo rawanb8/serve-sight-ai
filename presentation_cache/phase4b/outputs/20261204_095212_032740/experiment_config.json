@@ -1,0 +1,62 @@
+{
+  "candidates": {
+    "gaussian_noise": [
+      "none",
+      "gaussian_3",
+      "gaussian_5",
+      "bilateral",
+      "nlm",
+      "median_3"
+    ],
+    "impulse_noise": [
+      "none",
+      "median_3",
+      "median_5",
+      "gaussian_3"
+    ],
+    "brightness": [
+      "none",
+      "gamma_065",
+      "gamma_045",
+      "clahe_2"
+    ],
+    "contrast": [
+      "none",
+      "clahe_2",
+      "clahe_3"
+    ]
+  },
+  "clean_tolerance": 0.02,
+  "ap_tolerance": 0.02,
+  "min_gain": 0.005,
+  "seed": 42,
+  "detector_sha256": "62d126fc40a9bdbd380a12e119c5d085dc9ff62942a2464ca902d30ade86f76c",
+  "imgsz": 640,
+  "confidence": 0.2,
+  "ap_confidence": 0.001,
+  "nms_iou": 0.7,
+  "max_det": 100,
+  "match_iou": 0.5,
+  "corruptions": {
+    "gaussian_noise": [
+      5,
+      15,
+      25
+    ],
+    "impulse_noise": [
+      0.01,
+      0.03,
+      0.05
+    ],
+    "brightness": [
+      0.8,
+      0.6,
+      0.4
+    ],
+    "contrast": [
+      0.8,
+      0.6,
+      0.4
+    ]
+  }
+}
