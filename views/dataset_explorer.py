@@ -1,99 +1,110 @@
+from collections import Counter
+from io import BytesIO
 import streamlit as st
-
-from components.headers import heading, section
-from services.dataset_service import (MANIFEST_RELATIVE, annotate_ground_truth,
-                                     available_manifest_rows, image_and_label_paths,
-                                     load_approved_manifest, load_rgb_image,
-                                     read_yolo_annotations)
+from PIL import Image
+from components.headers import heading
+from components.image_selector import approved_data, friendly_label, SPLITS
+from services.dataset_service import annotate_ground_truth, image_and_label_paths, load_rgb_image, read_yolo_annotations
 from services.session_service import context
-from utils.resources import resource_path, resolve_data_root
+
+@st.cache_data(show_spinner=False, max_entries=120)
+def thumbnail(path, modified):
+    with Image.open(path) as source:
+        image = source.convert('RGB')
+        image.thumbnail((280, 185))
+        canvas = Image.new('RGB', (280,185), '#EAE5DA')
+        canvas.paste(image, ((280-image.width)//2, (185-image.height)//2))
+        buffer = BytesIO()
+        canvas.save(buffer, format='JPEG', quality=85)
+        return buffer.getvalue()
 
 
-@st.cache_data(show_spinner="Reading approved image manifest…", max_entries=3)
-def manifest_table(path: str, modified: int, size: int):
-    return load_approved_manifest(resource_path(MANIFEST_RELATIVE))
+def choose(uid):
+    st.session_state['selected_dataset_image'] = uid
 
+
+def step_page(direction):
+    st.session_state['gallery_page'] += direction
 
 settings, mode = context()
-heading("Dataset explorer", "Browse leakage-reviewed images and their original YOLO annotations.", mode)
-root, source = resolve_data_root()
-st.caption(f"Resource source: {source}")
-
-if root is None:
-    st.error(source)
-    st.stop()
-
-try:
-    manifest_path = resource_path(MANIFEST_RELATIVE)
-    data = available_manifest_rows(
-        manifest_table(str(manifest_path), manifest_path.stat().st_mtime_ns,
-                       manifest_path.stat().st_size),
-        root,
-    )
-except (OSError, ValueError, UnicodeError) as error:
-    st.error(f"Approved dataset manifest could not be loaded: {error}")
-    st.stop()
-
-section("Approved dataset images")
-filter_columns = st.columns(3)
-with filter_columns[0]:
-    dataset = st.selectbox("Dataset", ["All datasets", *sorted(data["dataset"].unique())])
-with filter_columns[1]:
-    split = st.selectbox("Leakage-resolved split", ["All splits", "train", "valid", "test"])
+heading('Dataset Explorer', 'Browse restaurant images and inspect their annotations.', mode)
+root, data = approved_data()
+with st.container(border=True):
+    a,b,c = st.columns([2,1.5,1])
+    dataset = a.selectbox('Dataset', ['All datasets', *sorted(data['dataset'].unique())], format_func=lambda x:x.replace('_',' ').title(), key='gallery_dataset')
+    split = b.selectbox('Split', ['All splits','train','valid','test'], format_func=lambda x:SPLITS.get(x,x), key='gallery_split')
+    size = c.selectbox('Images per page', [3,6,9,12], index=1)
 filtered = data
-if dataset != "All datasets":
-    filtered = filtered[filtered["dataset"] == dataset]
-if split != "All splits":
-    filtered = filtered[filtered["assigned_split"].str.lower() == split]
-page_size = 40
-page_count = max(1, (len(filtered) + page_size - 1) // page_size)
-with filter_columns[2]:
-    page_number = st.number_input("Page", min_value=1, max_value=page_count, value=1, step=1)
-page_rows = filtered.iloc[(page_number - 1) * page_size:page_number * page_size]
-st.caption(f"{len(filtered):,} approved records · page {page_number} of {page_count}. "
-           "Split labels use `assigned_split` from the leakage-resolution manifest.")
-
-if page_rows.empty:
-    st.info("No approved images match these filters.")
+if dataset != 'All datasets':
+    filtered = filtered[filtered['dataset'].eq(dataset)]
+if split != 'All splits':
+    filtered = filtered[filtered['assigned_split'].eq(split)]
+if filtered.empty:
+    st.info('No images match these filters.')
     st.stop()
-
-labels = [
-    f"{row.image_uid} · {row.assigned_split}"
-    for row in page_rows.itertuples(index=False)
-]
-selected_index = st.selectbox("Image identifier", range(len(labels)),
-                              format_func=lambda index: labels[index], key="dataset_image_choice")
-row = page_rows.iloc[selected_index]
+current = st.session_state.get('selected_dataset_image')
+uids = filtered['image_uid'].astype(str).tolist()
+if current not in uids:
+    current = uids[0]
+    choose(current)
+signature = (dataset,split,size)
+if st.session_state.get('gallery_filter_signature') != signature:
+    st.session_state['gallery_page'] = uids.index(current)//size + 1
+    st.session_state['gallery_filter_signature'] = signature
+pages = max(1,(len(filtered)+size-1)//size)
+page = min(pages,max(1,st.session_state.get('gallery_page',1)))
+st.session_state['gallery_page'] = page
+nav1, nav2, nav3 = st.columns([1,2,1])
+nav1.button('Previous', disabled=page==1,on_click=step_page,args=(-1,),width='stretch')
+nav2.caption(f'Page {page} of {pages} · {len(filtered):,} available images')
+nav3.button('Next', disabled=page==pages,on_click=step_page,args=(1,),width='stretch')
+columns = st.columns(3)
+for i, (_, row) in enumerate(filtered.iloc[(page-1)*size:page*size].iterrows()):
+    uid = str(row['image_uid'])
+    with columns[i%3]:
+        with st.container(border=True):
+            try:
+                path, _ = image_and_label_paths(root,row)
+                st.image(thumbnail(str(path),path.stat().st_mtime_ns),width='stretch')
+            except (OSError,ValueError):
+                st.caption('Image unavailable')
+                continue
+            st.markdown(f"**{friendly_label(row)}**")
+            st.button('Selected' if uid==current else 'Inspect',key=f'gallery_select_{uid}', type='primary' if uid==current else 'secondary', disabled=uid==current, on_click=choose,args=(uid,),width='stretch')
+row = filtered.loc[filtered['image_uid'].astype(str).eq(current)].iloc[0]
 try:
-    image_path, label_path = image_and_label_paths(root, row)
-    image = load_rgb_image(image_path)
-    annotations = read_yolo_annotations(label_path, image.size)
-except (OSError, ValueError) as error:
-    st.error(f"Could not load the selected project image or annotation: {error}")
+    path,label_path = image_and_label_paths(root,row)
+    image = load_rgb_image(path)
+    annotations = read_yolo_annotations(label_path,image.size)
+except (OSError,ValueError) as error:
+    st.error(f'Could not inspect image: {error}')
     st.stop()
-
-st.session_state["selected_dataset_image"] = str(row["image_uid"])
-image_column, details_column = st.columns([1.5, 1], gap="medium")
-with image_column:
-    st.image(annotate_ground_truth(image, annotations), caption="Ground truth · source dataset annotation",
-             width="stretch")
-with details_column:
-    st.markdown(f"**Image ID**  \n`{row['image_uid']}`")
-    st.markdown(f"**Source split → approved split**  \n{row.get('original_split', 'unknown')} → {row['assigned_split']}")
-    st.markdown(f"**Source file**  \n`{image_path.name}`")
-    st.markdown(f"**Image size**  \n{image.width} × {image.height} px")
-    st.markdown(f"**Ground-truth objects**  \n{len(annotations)}")
-    if annotations:
-        counts = {}
-        for item in annotations:
-            counts[item["class_name"]] = counts.get(item["class_name"], 0) + 1
-        st.json(counts)
-    if st.button("Run actual model on this image", type="primary", width="stretch"):
-        st.session_state["selected_dataset_image"] = str(row["image_uid"])
-        st.switch_page("views/live_detection.py")
-
-with st.expander("Annotation rows"):
-    st.dataframe([{"class_id": item["class_id"], "class_name": item["class_name"],
-                   "x1": item["box"][0], "y1": item["box"][1],
-                   "x2": item["box"][2], "y2": item["box"][3]} for item in annotations],
-                 hide_index=True, width="stretch")
+st.divider()
+st.markdown(f'### {friendly_label(row)}')
+visual, details = st.columns([2,1])
+with visual:
+    view = st.radio('Image view',['Original','Ground truth','Side-by-side'],horizontal=True)
+    if view=='Side-by-side':
+        a,b=st.columns(2)
+        a.image(image,caption='Original',width='stretch')
+        b.image(annotate_ground_truth(image,annotations),caption='Ground truth',width='stretch')
+    else:
+        st.image(image if view=='Original' else annotate_ground_truth(image,annotations),width='stretch')
+with details:
+    st.caption(f'{image.width} × {image.height} px · RGB uint8')
+    st.caption(row['dataset'].replace('_',' ').title())
+    st.metric('Annotated tables',len(annotations))
+    counts=Counter(item['class_name'] for item in annotations)
+    for status in ('occupied','unoccupied-clean','unoccupied-dirty'):
+        style=settings.statuses[status]
+        st.html(f'<div style="display:flex;justify-content:space-between;background:{style["background"]};padding:8px 12px;border-left:3px solid {style["color"]};border-radius:6px;margin-bottom:5px;color:#222920"><span>{style["label"]}</span><strong>{counts.get(status,0)}</strong></div>')
+    st.caption('Dataset annotations, not model predictions.')
+a,b,c=st.columns(3)
+if a.button('Image processing',type='primary',width='stretch'):
+    st.switch_page('views/image_lab.py')
+if b.button('Adaptive pipeline',width='stretch'):
+    st.switch_page('views/adaptive_pipeline.py')
+if c.button('Detect tables',width='stretch'):
+    st.switch_page('views/live_detection.py')
+with st.expander('Annotation coordinates'):
+    st.dataframe([{'Table':i,'Class':a['class_name'],'X1':a['box'][0],'Y1':a['box'][1],'X2':a['box'][2],'Y2':a['box'][3]} for i,a in enumerate(annotations,1)],hide_index=True,width='stretch')

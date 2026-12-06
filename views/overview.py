@@ -1,72 +1,43 @@
-import json
-
 import pandas as pd
 import streamlit as st
-
 from components.headers import heading, section
+from components.performance import performance_cards
+from services.dataset_service import MANIFEST_RELATIVE, load_approved_manifest
 from services.session_service import context
-from utils.resources import resource_path, resolve_data_root
-
+from utils.resources import resource_path
 
 settings, mode = context()
-heading("Restaurant overview", "Research-backed dataset and detector status · no simulated live activity.", mode,
-        featured=True)
-root, source = resolve_data_root()
-st.caption(f"Resource source: {source}")
-if root is None:
-    st.error(source)
-    st.stop()
-
+heading('SurfSight AI', 'Restaurant table detection and image processing', mode, featured=True)
 try:
-    summary_path = resource_path("results/phase1_v2/metrics/dataset_summary.csv")
-    summary = pd.read_csv(summary_path)
-    class_counts_path = resource_path("results/phase1_v2/metrics/class_counts.csv")
-    class_counts = pd.read_csv(class_counts_path)
-    required = {"dataset", "images"}
-    if not required.issubset(summary.columns):
-        raise ValueError("Phase 1 dataset summary does not contain dataset and images columns.")
-    if not {"class_name", "annotations"}.issubset(class_counts.columns):
-        raise ValueError("Phase 1 annotation summary does not contain class_name and annotations columns.")
-except (OSError, ValueError, UnicodeError, pd.errors.ParserError) as error:
-    st.error(f"Verified dataset statistics are unavailable: {error}")
+    summary = pd.read_csv(resource_path('results/phase1_v2/metrics/dataset_summary.csv'))
+    classes = pd.read_csv(resource_path('results/phase1_v2/metrics/class_counts.csv'))
+    approved = load_approved_manifest(resource_path(MANIFEST_RELATIVE))
+except Exception as error:
+    st.error(f'Dataset statistics unavailable: {error}')
     st.stop()
-
-total_images = int(pd.to_numeric(summary["images"], errors="raise").sum())
-total_annotations = int(pd.to_numeric(class_counts["annotations"], errors="raise").sum())
-metric_columns = st.columns(4)
-metric_columns[0].metric("Indexed images", f"{total_images:,}")
-metric_columns[1].metric("Source datasets", f"{summary['dataset'].nunique():,}")
-metric_columns[2].metric("Recorded annotations", f"{total_annotations:,}")
-metric_columns[3].metric("Dataset version", "Phase 1 v2")
-
-chart, evaluation = st.columns([1.3, 1], gap="medium")
-with chart:
-    with st.container(border=True):
-        section("Verified dataset inventory", "Phase 1 v2 · project CSV")
-        st.bar_chart(summary.set_index("dataset")["images"], y_label="Images")
-        st.dataframe(summary, hide_index=True, width="stretch")
-with evaluation:
-    with st.container(border=True):
-        section("Recorded detector evaluation", "Phase 4 · historical test")
-        try:
-            metrics_path = resource_path("phase4/outputs/20261204_011827_962523/final_system_metrics.json")
-            data = json.loads(metrics_path.read_text(encoding="utf-8"))
-            detector = data["detector_metrics"]
-            st.metric("mAP@0.50", f"{detector['mAP50']:.1%}")
-            st.metric("Macro F1", f"{detector['macro_F1']:.1%}")
-            st.metric("Dirty-table recall", f"{detector['dirty_recall']:.1%}")
-            st.caption(f"{data['evaluation_split']} · {data['test_images']} images · "
-                       f"{data['test_rois']} annotated regions")
-            st.warning("Historical test results were previously inspected; they are not a pristine independent estimate.")
-        except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
-            st.error(f"Recorded Phase 4 evaluation could not be read: {error}")
-
+for col, (label, value) in zip(st.columns(4), [('Indexed images', f"{summary['images'].sum():,}"), ('Approved images', f'{len(approved):,}'), ('Source datasets', summary['dataset'].nunique()), ('Source annotations', f"{classes['annotations'].sum():,}")]):
+    col.metric(label, value)
+section('Table recognition categories')
+for col, status, description in zip(st.columns(3), ['occupied','unoccupied-clean','unoccupied-dirty'], ['Currently in use.', 'Ready for customers.', 'Requires cleaning.']):
+    style = settings.statuses[status]
+    with col:
+        with st.container(border=True):
+            st.html(f'<div style="border-left:4px solid {style["color"]};padding:8px 12px"><strong>{style["label"]}</strong><p>{description}</p></div>')
+section('Dataset distribution')
+a,b = st.columns(2)
+with a:
+    st.markdown('**Source datasets**')
+    chart = summary.assign(dataset=summary['dataset'].str.replace('_',' ').str.title())
+    st.bar_chart(chart.set_index('dataset')['images'], horizontal=True, color='#326449', height=220)
+with b:
+    st.markdown('**Approved splits**')
+    counts = approved['assigned_split'].value_counts().reindex(['train','valid','test']).fillna(0)
+    counts.index = ['Training','Validation','Testing']
+    st.bar_chart(counts, color='#B79865', height=220)
+section('Final system performance')
 with st.container(border=True):
-    section("Presentation workflow", "Each figure below is traceable to a project resource.")
-    st.markdown(
-        "- Dataset Explorer: approved manifest, raw images and ground-truth labels.\n"
-        "- Image Processing Lab: the recorded image-processing operators.\n"
-        "- Adaptive Pipeline: Phase 4c router and frozen gate, marked exploratory.\n"
-        "- Live Table Detection: local checkpoint predictions on the selected dataset image."
-    )
-    st.page_link("views/dataset_explorer.py", label="Open approved dataset", icon=":material/database:")
+    try:
+        performance_cards()
+    except Exception as error:
+        st.info(f'Adaptive results unavailable: {error}')
+    st.page_link('views/evaluation.py', label='View model evaluation', icon=':material/analytics:')

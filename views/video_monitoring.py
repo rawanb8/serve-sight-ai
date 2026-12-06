@@ -12,365 +12,337 @@ import pandas as pd
 import streamlit as st
 import plotly.express as px
 
-from components.headers import heading, section
-from components.media_viewer import annotated, image_panel, jpeg_preview
+from components.headers import heading
+from components.media_viewer import (
+    annotated,
+    jpeg_preview,
+)
 
 from core.contracts import Mode
-from core.detection import model_spec, missing_model_dependencies
+
+from core.detection import (
+    model_spec,
+    missing_model_dependencies,
+)
 
 from core.video_processing import (
     inspect_video,
     sample_frames,
-    sampling_count
+    sampling_count,
 )
 
-from services.session_service import context, pipeline
+from services.session_service import (
+    context,
+    pipeline,
+)
 
-
-# --------------------------------------------------
-# HELPERS
-# --------------------------------------------------
 
 def format_timestamp(seconds):
 
     seconds = int(seconds)
 
-    hours, remaining = divmod(seconds, 3600)
-    minutes, seconds = divmod(remaining, 60)
+    hours, remaining = divmod(
+        seconds, 3600
+    )
 
-    return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+    minutes, seconds = divmod(
+        remaining, 60
+    )
+
+    return (
+        f"{hours:02d}:"
+        f"{minutes:02d}:"
+        f"{seconds:02d}"
+    )
 
 
 @st.cache_data(
     max_entries=4,
     show_spinner=False,
-    scope="session"
+    scope="session",
 )
-def video_metadata(digest, _data, suffix, limits):
+def video_metadata(
+    digest,
+    _data,
+    suffix,
+    limits,
+):
 
     return inspect_video(
         _data,
         suffix,
-        limits
+        limits,
     )
 
 
-# --------------------------------------------------
-# PAGE CONFIGURATION
-# --------------------------------------------------
+def display_counts(frame):
+
+    columns = st.columns(4)
+
+    values = [
+        ("Detected", frame["total"]),
+        ("Occupied", frame["occupied"]),
+        ("Available", frame["clean"]),
+        ("Dirty", frame["dirty"]),
+    ]
+
+    for column, (name, value) in zip(
+        columns,
+        values,
+    ):
+
+        column.metric(
+            name,
+            value,
+        )
+
 
 settings, mode = context()
 
 heading(
     "Video Monitoring",
-    "Automatically analyze restaurant footage and monitor "
-    "table status at selected time intervals.",
-    mode
+    "Inspect table status across sampled video frames.",
+    mode,
 )
+
 
 if mode != Mode.MODEL:
-    st.error("Video monitoring requires the actual model mode.")
-    st.stop()
-
-spec, model_message = model_spec(settings)
-
-missing = list(missing_model_dependencies())
-
-
-# --------------------------------------------------
-# VIDEO UPLOAD
-# --------------------------------------------------
-
-section(
-    "Video source",
-    "Upload restaurant footage to start periodic table detection."
-)
-
-uploaded_file = st.file_uploader(
-    "Upload a restaurant video",
-    type=["mp4", "avi", "mov"],
-    accept_multiple_files=False,
-    key="restaurant_video_upload"
-)
-
-st.caption(
-    "Recommended format: H.264 MP4. "
-    f"Maximum file size: {settings.limits['video_mb']} MB. "
-    f"Maximum duration: "
-    f"{settings.limits['video_seconds'] // 60} minutes."
-)
-
-if uploaded_file is None:
-
-    st.session_state.pop("video_monitoring_results", None)
-
-    st.info(
-        "Drag and drop a restaurant video "
-        "or click Browse files."
-    )
-
-    st.stop()
-
-
-video_bytes = uploaded_file.getvalue()
-video_name = uploaded_file.name
-video_suffix = Path(video_name).suffix.lower()
-video_digest = sha256(video_bytes).hexdigest()
-
-
-# --------------------------------------------------
-# VIDEO INFORMATION
-# --------------------------------------------------
-
-try:
-
-    info = video_metadata(
-        video_digest,
-        video_bytes,
-        video_suffix,
-        settings.limits
-    )
-
-except (ValueError, OSError) as error:
-
-    st.error(str(error))
-    st.stop()
-
-
-duration = info.duration
-fps = info.fps
-
-col1, col2, col3, col4 = st.columns(4)
-
-col1.metric(
-    "Duration",
-    format_timestamp(duration)
-)
-
-col2.metric(
-    "Frame rate",
-    f"{fps:.1f} FPS"
-)
-
-col3.metric(
-    "Resolution",
-    f"{info.width} × {info.height}"
-)
-
-col4.metric(
-    "File size",
-    f"{len(video_bytes) / 1024**2:.1f} MB"
-)
-
-
-# --------------------------------------------------
-# MONITORING CONTROLS
-# --------------------------------------------------
-
-section("Monitoring configuration")
-
-left, right = st.columns(2)
-
-with left:
-
-    intervals = settings.sampling["intervals"]
-
-    interval = st.selectbox(
-        "Extract one screenshot every",
-        intervals + ["Custom"],
-        index=intervals.index(
-            settings.sampling["default"]
-        ),
-        format_func=lambda value: (
-            f"{value // 60} minute(s)"
-            if isinstance(value, int)
-            and value >= 60
-            and value % 60 == 0
-            else f"{value} seconds"
-            if isinstance(value, int)
-            else value
-        )
-    )
-
-    if interval == "Custom":
-
-        interval = st.number_input(
-            "Interval in seconds",
-            min_value=1,
-            max_value=900,
-            value=120,
-            step=1
-        )
-
-    confidence = st.slider(
-        "Detection confidence threshold",
-        min_value=0.0,
-        max_value=1.0,
-        value=0.20,
-        step=0.01
-    )
-
-
-with right:
-
-    adaptive = st.checkbox(
-        "Enable Phase 4C adaptive preprocessing",
-        value=False
-    )
-
-    st.caption(
-        "Automatically assess each sampled frame "
-        "and select the appropriate preprocessing action."
-    )
-
-    if adaptive:
-
-        missing.extend(
-            package
-            for package in ("sklearn", "joblib")
-            if find_spec(package) is None
-        )
-
-        st.warning(
-            "Adaptive routing is exploratory and has "
-            "not been independently validated on "
-            "real restaurant camera footage."
-        )
-
-
-frame_count = sampling_count(
-    info,
-    interval
-)
-
-st.info(
-    f"The system will analyze approximately "
-    f"{frame_count} frame(s), starting at 00:00:00 "
-    f"and sampling every {interval} seconds."
-)
-
-too_many_frames = (
-    frame_count > settings.limits["sample_count"]
-)
-
-if too_many_frames:
-
-    st.warning(
-        "Too many frames selected. Increase the "
-        "sampling interval to stay within the "
-        f"{settings.limits['sample_count']}-frame limit."
-    )
-
-if spec is None:
-
-    st.error(model_message)
-
-if missing:
 
     st.error(
-        "Missing model packages: "
-        + ", ".join(missing)
+        "Video analysis requires the trained model."
     )
 
+    st.stop()
 
-# --------------------------------------------------
-# ORIGINAL VIDEO
-# --------------------------------------------------
 
-with st.expander("Preview original video", expanded=False):
+spec, message = model_spec(
+    settings
+)
 
-    video_format = {
-        ".mp4": "video/mp4",
-        ".avi": "video/x-msvideo",
-        ".mov": "video/quicktime"
-    }.get(
-        video_suffix,
-        "video/mp4"
-    )
+missing = list(
+    missing_model_dependencies()
+)
 
-    st.video(
-        video_bytes,
-        format=video_format
-    )
 
-    if video_suffix != ".mp4":
+controls, workspace = st.columns(
+    [1, 2.4],
+    gap="medium",
+)
+
+
+with controls:
+
+    with st.container(border=True):
+
+        st.markdown("#### Video source")
+
+        uploaded = st.file_uploader(
+            "Restaurant footage",
+            type=["mp4", "avi", "mov"],
+            key="monitoring_video_v3",
+        )
 
         st.caption(
-            "Browser playback may depend on codec support."
+            f"Up to {settings.limits['video_mb']} MB · "
+            f"{settings.limits['video_seconds'] // 60} minutes"
+        )
+
+        info = None
+
+        if uploaded is not None:
+
+            video_bytes = uploaded.getvalue()
+
+            video_name = uploaded.name
+
+            video_suffix = Path(
+                video_name
+            ).suffix.lower()
+
+            digest = sha256(
+                video_bytes
+            ).hexdigest()
+
+            try:
+
+                info = video_metadata(
+                    digest,
+                    video_bytes,
+                    video_suffix,
+                    settings.limits,
+                )
+
+                st.write(
+                    "**Duration:**",
+                    format_timestamp(
+                        info.duration
+                    ),
+                )
+
+                st.write(
+                    "**Frame rate:**",
+                    f"{info.fps:.1f} FPS",
+                )
+
+                st.write(
+                    "**Resolution:**",
+                    f"{info.width} × {info.height}",
+                )
+
+            except Exception as error:
+
+                st.error(str(error))
+
+
+    with st.container(border=True):
+
+        st.markdown(
+            "#### Sampling settings"
+        )
+
+        intervals = list(
+            settings.sampling["intervals"]
+        )
+
+        interval = st.selectbox(
+            "Sampling interval",
+            intervals + ["Custom"],
+            index=intervals.index(
+                settings.sampling["default"]
+            ),
+            format_func=lambda value: (
+                f"{value} seconds"
+                if isinstance(value, int)
+                else value
+            ),
+        )
+
+        if interval == "Custom":
+
+            interval = st.number_input(
+                "Interval in seconds",
+                1, 900, 120,
+            )
+
+        confidence = st.slider(
+            "Confidence threshold",
+            0.0, 1.0, 0.20, 0.01,
+        )
+
+        adaptive = st.checkbox(
+            "Adaptive preprocessing",
+            value=False,
+        )
+
+        if adaptive:
+
+            missing.extend(
+                package
+                for package in (
+                    "sklearn",
+                    "joblib",
+                )
+                if find_spec(package) is None
+            )
+
+        count = (
+            sampling_count(
+                info,
+                interval,
+            )
+            if info
+            else 0
+        )
+
+        st.metric(
+            "Frames to analyze",
+            count,
+        )
+
+        too_many = (
+            count
+            > settings.limits["sample_count"]
+        )
+
+        if too_many:
+
+            st.warning(
+                "Increase the sampling interval "
+                "to remain within the frame limit."
+            )
+
+        if spec is None:
+
+            st.error(message)
+
+        elif missing:
+
+            st.warning(
+                "Missing packages: "
+                + ", ".join(missing)
+            )
+
+        run = st.button(
+            "Analyze video",
+            type="primary",
+            width="stretch",
+            icon=":material/play_arrow:",
+            disabled=(
+                info is None
+                or too_many
+                or spec is None
+                or bool(missing)
+            ),
         )
 
 
-# --------------------------------------------------
-# INVALIDATE OLD RESULTS
-# --------------------------------------------------
+if uploaded is None or info is None:
+
+    with workspace:
+
+        with st.container(border=True):
+
+            st.markdown(
+                "#### Video workspace"
+            )
+
+            st.info(
+                "Upload restaurant footage "
+                "to inspect sampled frames."
+            )
+
+    st.stop()
+
 
 run_key = (
-    video_name,
-    video_digest,
+    digest,
     interval,
     confidence,
     adaptive,
-    spec
+    spec,
 )
 
-stored = st.session_state.get(
-    "video_monitoring_results"
-)
 
-if stored and stored["key"] != run_key:
-
-    st.session_state.pop(
-        "video_monitoring_results",
-        None
-    )
-
-
-# --------------------------------------------------
-# START VIDEO ANALYSIS
-# --------------------------------------------------
-
-run_button = st.button(
-    "Start Video Monitoring",
-    type="primary",
-    width="stretch",
-    disabled=(
-        too_many_frames
-        or spec is None
-        or bool(missing)
-    )
-)
-
-if run_button:
-
-    st.session_state.pop(
-        "video_monitoring_results",
-        None
-    )
+if run:
 
     progress = st.progress(
         0,
-        text="Preparing the trained model..."
+        text="Loading model...",
     )
-
-    status_message = st.empty()
 
     try:
 
-        # Load the same verified model used in Live Detection.
-
-        engine, inference_options = pipeline(
+        engine, options = pipeline(
             settings,
             mode,
             video=True,
             confidence=confidence,
-            adaptive=adaptive
+            adaptive=adaptive,
         )
 
         frames = []
-        summary_rows = []
-        detection_rows = []
-
-        # Extract and analyze frames at selected timestamps.
+        summary = []
+        detections = []
 
         with closing(
             sample_frames(
@@ -378,32 +350,21 @@ if run_button:
                 suffix=video_suffix,
                 limits=settings.limits,
                 info=info,
-                interval=interval
+                interval=interval,
             )
         ) as generator:
 
             for number, item in enumerate(
                 generator,
-                start=1
+                start=1,
             ):
 
                 frame_index, timestamp, frame = item
 
-                timestamp_label = format_timestamp(
-                    timestamp
-                )
-
-                status_message.write(
-                    f"Analyzing frame {number} of "
-                    f"{frame_count} at {timestamp_label}..."
-                )
-
-                # Actual YOLO inference.
-
                 result = engine.analyze(
                     frame,
-                    inference_options,
-                    timestamp
+                    options,
+                    timestamp,
                 )
 
                 counts = Counter(
@@ -412,130 +373,158 @@ if run_button:
                 )
 
                 occupied = counts.get(
-                    "occupied",
-                    0
+                    "occupied", 0
                 )
 
                 clean = counts.get(
-                    "unoccupied-clean",
-                    0
+                    "unoccupied-clean", 0
                 )
 
                 dirty = counts.get(
-                    "unoccupied-dirty",
-                    0
+                    "unoccupied-dirty", 0
                 )
 
-                total = len(result.detections)
+                total = len(
+                    result.detections
+                )
 
-                occupancy_rate = (
+                occupancy = (
                     occupied / total * 100
-                    if total > 0
+                    if total
                     else None
                 )
 
-                # Draw real detection bounding boxes.
+                label = format_timestamp(
+                    timestamp
+                )
 
-                if result.detections:
+                overlay = annotated(
+                    result.original,
+                    result.detections,
+                    settings,
+                )
 
-                    overlay = annotated(
-                        result.original,
-                        result.detections,
-                        settings
+                processed = result.processed
+
+                if adaptive:
+
+                    from core.adaptive import _apply_action
+
+                    import cv2
+                    import numpy as np
+                    from PIL import Image
+
+                    action = next(
+                        (
+                            value
+                            for value in (
+                                "median_3",
+                                "gamma_065",
+                                "none",
+                            )
+                            if f"action={value}"
+                            in result.preprocessing_label
+                        ),
+                        "none",
                     )
 
-                else:
+                    bgr = cv2.cvtColor(
+                        np.asarray(frame),
+                        cv2.COLOR_RGB2BGR,
+                    )
 
-                    overlay = result.original
+                    processed = Image.fromarray(
+                        cv2.cvtColor(
+                            _apply_action(
+                                bgr,
+                                action,
+                            ),
+                            cv2.COLOR_BGR2RGB,
+                        )
+                    )
 
                 frames.append({
                     "number": number,
-                    "frame_index": frame_index,
                     "timestamp": timestamp,
-                    "timestamp_label": timestamp_label,
-                    "original": jpeg_preview(frame),
-                    "prediction": jpeg_preview(overlay),
-                    "preprocessing": result.preprocessing_label,
-                    "elapsed_ms": result.elapsed_ms,
+                    "label": label,
+                    "original": jpeg_preview(
+                        frame
+                    ),
+                    "processed": jpeg_preview(
+                        processed
+                    ),
+                    "prediction": jpeg_preview(
+                        overlay
+                    ),
                     "occupied": occupied,
                     "clean": clean,
                     "dirty": dirty,
                     "total": total,
-                    "occupancy_rate": occupancy_rate
-                })
-
-                summary_rows.append({
-                    "Frame": number,
-                    "Timestamp": timestamp_label,
-                    "Video seconds": round(timestamp, 3),
-                    "Total tables": total,
-                    "Occupied": occupied,
-                    "Clean": clean,
-                    "Dirty": dirty,
-                    "Detected occupancy (%)": (
-                        round(occupancy_rate, 2)
-                        if occupancy_rate is not None
-                        else None
-                    ),
-                    "Inference time (ms)": round(
-                        result.elapsed_ms,
-                        2
-                    ),
-                    "Preprocessing": (
+                    "occupancy": occupancy,
+                    "elapsed": result.elapsed_ms,
+                    "preprocessing": (
                         result.preprocessing_label
-                    )
+                    ),
                 })
 
-                for detection in result.detections:
+                summary.append({
+                    "Frame": number,
+                    "Timestamp": label,
+                    "Seconds": timestamp,
+                    "Detected": total,
+                    "Occupied": occupied,
+                    "Available": clean,
+                    "Dirty": dirty,
+                    "Occupancy (%)": occupancy,
+                    "Processing time (ms)": (
+                        result.elapsed_ms
+                    ),
+                })
 
-                    detection_rows.append({
+                for detection in (
+                    result.detections
+                ):
+
+                    detections.append({
                         "Frame": number,
-                        "Timestamp": timestamp_label,
-                        "Video seconds": round(timestamp, 3),
-                        "Class ID": detection.class_id,
-                        "Predicted class": detection.status.value,
-                        "Confidence": round(
-                            detection.confidence,
-                            6
-                        ),
-                        "x1": detection.box.x1,
-                        "y1": detection.box.y1,
-                        "x2": detection.box.x2,
-                        "y2": detection.box.y2
+                        "Timestamp": label,
+                        "Class": detection.status.value,
+                        "Confidence": detection.confidence,
+                        "X1": detection.box.x1,
+                        "Y1": detection.box.y1,
+                        "X2": detection.box.x2,
+                        "Y2": detection.box.y2,
                     })
 
                 progress.progress(
-                    min(number / frame_count, 1.0),
+                    min(number / count, 1.0),
                     text=(
                         f"Analyzed {number} "
-                        f"of {frame_count} frames"
-                    )
+                        f"of {count} frames"
+                    ),
                 )
 
         if not frames:
 
             raise ValueError(
-                "No video frames could be extracted."
+                "No frames could be decoded."
             )
 
         st.session_state[
-            "video_monitoring_results"
+            "monitoring_result_v3"
         ] = {
             "key": run_key,
             "frames": frames,
-            "summary": summary_rows,
-            "detections": detection_rows
+            "summary": summary,
+            "detections": detections,
         }
-
-        st.success(
-            f"Video analysis completed successfully. "
-            f"{len(frames)} frames analyzed."
-        )
 
     except Exception as error:
 
-        logging.getLogger(__name__).exception(
-            "Video monitoring failed"
+        logging.getLogger(
+            __name__
+        ).exception(
+            "Video analysis failed"
         )
 
         st.error(
@@ -545,525 +534,412 @@ if run_button:
     finally:
 
         progress.empty()
-        status_message.empty()
 
 
-# --------------------------------------------------
-# LOAD MONITORING RESULTS
-# --------------------------------------------------
-
-monitoring = st.session_state.get(
-    "video_monitoring_results"
+stored = st.session_state.get(
+    "monitoring_result_v3"
 )
 
-if not monitoring:
-
-    st.info(
-        "Click Start Video Monitoring to extract "
-        "screenshots and detect restaurant tables."
-    )
-
-    st.stop()
-
-
-frames = monitoring["frames"]
-
-summary_df = pd.DataFrame(
-    monitoring["summary"]
-)
-
-detection_df = pd.DataFrame(
-    monitoring["detections"],
-    columns=[
-        "Frame",
-        "Timestamp",
-        "Video seconds",
-        "Class ID",
-        "Predicted class",
-        "Confidence",
-        "x1",
-        "y1",
-        "x2",
-        "y2"
-    ]
-)
-
-
-# --------------------------------------------------
-# MONITORING DASHBOARD
-# --------------------------------------------------
-
-section("Monitoring dashboard")
-
-latest = frames[-1]
-
-st.caption(
-    "Table counts from the latest analyzed frame: "
-    + latest["timestamp_label"]
-)
-
-a, b, c, d = st.columns(4)
-
-a.metric(
-    "Total detected tables",
-    latest["total"]
-)
-
-b.metric(
-    "Occupied",
-    latest["occupied"]
-)
-
-c.metric(
-    "Available / Clean",
-    latest["clean"]
-)
-
-d.metric(
-    "Cleaning required",
-    latest["dirty"]
-)
-
-
-# --------------------------------------------------
-# FRAME TIMELINE
-# --------------------------------------------------
-
-section(
-    "Screenshot timeline",
-    "Select an analyzed timestamp to inspect its results."
-)
-
-timeline_key = (
-    f"video_frame_{video_digest}_"
-    f"{interval}_{confidence}_{adaptive}"
-)
-
-selected_index = st.select_slider(
-    "Analyzed screenshot",
-    options=list(range(len(frames))),
-    format_func=lambda index: (
-        frames[index]["timestamp_label"]
-    ),
-    key=timeline_key
-)
-
-selected = frames[selected_index]
-
-st.caption(
-    f"Screenshot {selected['number']} "
-    f"of {len(frames)} · "
-    f"Timestamp: {selected['timestamp_label']}"
-)
-
-original_col, prediction_col = st.columns(2)
-
-with original_col:
-
-    image_panel(
-        "Original screenshot",
-        selected["original"],
-        selected["timestamp_label"]
-    )
-
-with prediction_col:
-
-    image_panel(
-        "YOLO detection",
-        selected["prediction"],
-        selected["preprocessing"]
-    )
-
-
-# --------------------------------------------------
-# SELECTED FRAME STATISTICS
-# --------------------------------------------------
-
-section("Selected screenshot results")
-
-m1, m2, m3, m4 = st.columns(4)
-
-m1.metric(
-    "Detected tables",
-    selected["total"]
-)
-
-m2.metric(
-    "Occupied",
-    selected["occupied"]
-)
-
-m3.metric(
-    "Clean",
-    selected["clean"]
-)
-
-m4.metric(
-    "Dirty",
-    selected["dirty"]
-)
-
-if selected["occupancy_rate"] is not None:
-
-    st.metric(
-        "Detected occupancy rate",
-        f"{selected['occupancy_rate']:.1f}%"
-    )
-
-else:
-
-    st.info(
-        "Occupancy rate is unavailable because "
-        "no tables were detected in this frame."
-    )
-
-st.caption(
-    f"Analysis time: {selected['elapsed_ms']:.2f} ms"
-)
-
-if selected["dirty"] > 0:
-
-    st.warning(
-        f"Cleaning required: "
-        f"{selected['dirty']} table(s) predicted dirty "
-        f"at {selected['timestamp_label']}."
-    )
-
-else:
-
-    st.info(
-        "No dirty tables were detected "
-        "in the selected screenshot."
-    )
-
-if selected["total"] == 0:
-
-    st.info(
-        "No table detections were returned "
-        "above the selected confidence threshold."
-    )
-
-
-# --------------------------------------------------
-# TABLE STATUS OVER TIME
-# --------------------------------------------------
-
-section("Table status over time")
-
-chart = px.line(
-    summary_df,
-    x="Video seconds",
-    y=["Occupied", "Clean", "Dirty"],
-    markers=True,
-    color_discrete_map={
-        "Occupied": settings.statuses[
-            "occupied"
-        ]["color"],
-        "Clean": settings.statuses[
-            "unoccupied-clean"
-        ]["color"],
-        "Dirty": settings.statuses[
-            "unoccupied-dirty"
-        ]["color"]
-    }
-)
-
-chart.update_layout(
-    xaxis_title="Video timestamp",
-    yaxis_title="Detected table count",
-    legend_title="Table status",
-    hovermode="x unified",
-    margin=dict(
-        l=20,
-        r=20,
-        t=20,
-        b=20
-    )
-)
-
-chart.update_xaxes(
-    tickmode="array",
-    tickvals=summary_df["Video seconds"].tolist(),
-    ticktext=summary_df["Timestamp"].tolist()
-)
-
-chart.update_yaxes(
-    rangemode="tozero",
-    dtick=1
-)
-
-st.plotly_chart(
-    chart,
-    width="stretch"
-)
-
-
-# --------------------------------------------------
-# OCCUPANCY TREND
-# --------------------------------------------------
-
-section("Detected occupancy trend")
-
-occupancy_chart = px.line(
-    summary_df,
-    x="Video seconds",
-    y="Detected occupancy (%)",
-    markers=True
-)
-
-occupancy_chart.update_traces(
-    line_color=settings.statuses[
-        "occupied"
-    ]["color"],
-    connectgaps=False
-)
-
-occupancy_chart.update_layout(
-    xaxis_title="Video timestamp",
-    yaxis_title="Detected occupancy (%)",
-    margin=dict(
-        l=20,
-        r=20,
-        t=20,
-        b=20
-    )
-)
-
-occupancy_chart.update_xaxes(
-    tickmode="array",
-    tickvals=summary_df["Video seconds"].tolist(),
-    ticktext=summary_df["Timestamp"].tolist()
-)
-
-occupancy_chart.update_yaxes(
-    range=[0, 100]
-)
-
-st.plotly_chart(
-    occupancy_chart,
-    width="stretch"
-)
-
-
-# --------------------------------------------------
-# COMPLETE MONITORING REPORT
-# --------------------------------------------------
-
-section("Video analysis report")
-
-st.dataframe(
-    summary_df.drop(columns=["Video seconds"]),
-    hide_index=True,
-    width="stretch"
-)
-
-with st.expander(
-    "Selected screenshot predictions"
+if (
+    stored
+    and stored["key"] != run_key
 ):
 
-    selected_detections = detection_df[
-        detection_df["Frame"] == selected["number"]
-    ]
+    stored = None
 
-    if selected_detections.empty:
 
-        st.info(
-            "No detections for this screenshot."
-        )
+with workspace:
+
+    if not stored:
+
+        with st.container(border=True):
+
+            st.markdown(
+                "#### Original video"
+            )
+
+            video_format = {
+                ".mp4": "video/mp4",
+                ".avi": "video/x-msvideo",
+                ".mov": "video/quicktime",
+            }.get(
+                video_suffix,
+                "video/mp4",
+            )
+
+            st.video(
+                video_bytes,
+                format=video_format,
+            )
+
+            st.caption(
+                "Configure the sampling interval "
+                "and run video analysis."
+            )
 
     else:
 
-        st.dataframe(
-            selected_detections,
-            hide_index=True,
-            width="stretch"
+        frames = stored["frames"]
+
+        summary_df = pd.DataFrame(
+            stored["summary"]
         )
+
+        detection_df = pd.DataFrame(
+            stored["detections"],
+            columns=[
+                "Frame",
+                "Timestamp",
+                "Class",
+                "Confidence",
+                "X1",
+                "Y1",
+                "X2",
+                "Y2",
+            ],
+        )
+
+        a, b, c = st.columns(3)
+
+        a.metric(
+            "Analyzed frames",
+            len(frames),
+        )
+
+        b.metric(
+            "Video duration",
+            format_timestamp(info.duration),
+        )
+
+        c.metric(
+            "Average processing",
+            (
+                f"{summary_df['Processing time (ms)'].mean():.1f}"
+                " ms"
+            ),
+        )
+
+        inspection, trends, report, exports = (
+            st.tabs([
+                "Frame inspection",
+                "Table status trends",
+                "Monitoring report",
+                "Export",
+            ])
+        )
+
+
+        with inspection:
+
+            selected_index = st.selectbox(
+                "Sampled frame",
+                range(len(frames)),
+                format_func=lambda index: (
+                    f"Frame {index + 1:03d} · "
+                    f"{frames[index]['label']}"
+                ),
+                key=f"video_frame_{digest}_{interval}",
+            )
+
+            selected = frames[
+                selected_index
+            ]
+
+            display_counts(
+                selected
+            )
+
+            before, after = st.columns(2)
+
+            with before:
+
+                st.markdown("**Original frame**")
+
+                st.image(
+                    selected["original"],
+                    width="stretch",
+                )
+
+            with after:
+
+                st.markdown("**Table predictions**")
+
+                st.image(
+                    selected["prediction"],
+                    width="stretch",
+                )
+
+            if selected["occupancy"] is not None:
+
+                st.metric(
+                    "Detected occupancy",
+                    f"{selected['occupancy']:.1f}%",
+                )
+
+            st.caption(
+                f"Timestamp: {selected['label']} · "
+                f"Processing: {selected['elapsed']:.1f} ms"
+            )
+
+            if adaptive:
+
+                with st.expander(
+                    "Intermediate preprocessing"
+                ):
+
+                    st.image(
+                        selected["processed"],
+                        width="stretch",
+                    )
+
+                    st.write(
+                        selected["preprocessing"]
+                    )
+
+            with st.expander(
+                "Detection coordinates"
+            ):
+
+                selected_rows = detection_df[
+                    detection_df["Frame"]
+                    == selected["number"]
+                ]
+
+                st.dataframe(
+                    selected_rows,
+                    hide_index=True,
+                    width="stretch",
+                )
+
+
+        with trends:
+
+            st.markdown(
+                "#### Detected table status over time"
+            )
+
+            chart = px.line(
+                summary_df,
+                x="Seconds",
+                y=[
+                    "Occupied",
+                    "Available",
+                    "Dirty",
+                ],
+                markers=True,
+                color_discrete_map={
+                    "Occupied": "#8A5B16",
+                    "Available": "#326449",
+                    "Dirty": "#9F4538",
+                },
+            )
+
+            chart.update_layout(
+                xaxis_title="Video time (seconds)",
+                yaxis_title="Detected tables",
+                legend_title=None,
+                hovermode="x unified",
+            )
+
+            chart.update_yaxes(
+                rangemode="tozero",
+                dtick=1,
+            )
+
+            st.plotly_chart(
+                chart,
+                width="stretch",
+            )
+
+            st.markdown(
+                "#### Detected occupancy trend"
+            )
+
+            occupancy_chart = px.line(
+                summary_df,
+                x="Seconds",
+                y="Occupancy (%)",
+                markers=True,
+            )
+
+            occupancy_chart.update_traces(
+                line_color="#326449",
+                connectgaps=False,
+            )
+
+            occupancy_chart.update_yaxes(
+                range=[0, 100],
+            )
+
+            occupancy_chart.update_layout(
+                xaxis_title="Video time (seconds)",
+            )
+
+            st.plotly_chart(
+                occupancy_chart,
+                width="stretch",
+            )
+
+            st.caption(
+                "Occupancy is calculated from detected "
+                "tables, not all physical tables."
+            )
+
+
+        with report:
+
+            st.markdown(
+                "#### Frame-by-frame results"
+            )
+
+            st.dataframe(
+                summary_df.round(2),
+                hide_index=True,
+                width="stretch",
+            )
+
+            with st.expander(
+                "All detection details"
+            ):
+
+                st.dataframe(
+                    detection_df,
+                    hide_index=True,
+                    width="stretch",
+                )
+
+
+        with exports:
+
+            st.markdown(
+                "#### Download analysis"
+            )
+
+            st.download_button(
+                "Monitoring summary",
+                summary_df.to_csv(index=False),
+                file_name="monitoring_summary.csv",
+                mime="text/csv",
+                width="stretch",
+            )
+
+            st.download_button(
+                "Detection details",
+                detection_df.to_csv(index=False),
+                file_name="detection_details.csv",
+                mime="text/csv",
+                width="stretch",
+            )
+
+            st.download_button(
+                "Selected original frame",
+                selected["original"],
+                file_name="original_frame.jpg",
+                mime="image/jpeg",
+                width="stretch",
+            )
+
+            st.download_button(
+                "Selected predicted frame",
+                selected["prediction"],
+                file_name="predicted_frame.jpg",
+                mime="image/jpeg",
+                width="stretch",
+            )
+
+            if st.button(
+                "Prepare full report ZIP",
+                width="stretch",
+            ):
+
+                archive = BytesIO()
+
+                with ZipFile(
+                    archive,
+                    "w",
+                    ZIP_DEFLATED,
+                ) as zip_file:
+
+                    zip_file.writestr(
+                        "summary.csv",
+                        summary_df.to_csv(
+                            index=False
+                        ),
+                    )
+
+                    zip_file.writestr(
+                        "detections.csv",
+                        detection_df.to_csv(
+                            index=False
+                        ),
+                    )
+
+                    for frame in frames:
+
+                        name = (
+                            f"frame_{frame['number']:03d}.jpg"
+                        )
+
+                        zip_file.writestr(
+                            f"original/{name}",
+                            frame["original"],
+                        )
+
+                        zip_file.writestr(
+                            f"processed/{name}",
+                            frame["processed"],
+                        )
+
+                        zip_file.writestr(
+                            f"predictions/{name}",
+                            frame["prediction"],
+                        )
+
+                    zip_file.writestr(
+                        "README.txt",
+                        "SurfSight AI\n"
+                        f"Sampling interval: {interval}s\n"
+                        f"Confidence: {confidence}\n"
+                        f"Adaptive processing: {adaptive}\n"
+                        "Results are model predictions.\n",
+                    )
+
+                st.session_state[
+                    "monitoring_zip_v3"
+                ] = (
+                    run_key,
+                    archive.getvalue(),
+                )
+
+            archive = st.session_state.get(
+                "monitoring_zip_v3"
+            )
+
+            if archive and archive[0] == run_key:
+
+                st.download_button(
+                    "Download complete ZIP",
+                    archive[1],
+                    file_name="SurfSight_AI_Video_Report.zip",
+                    mime="application/zip",
+                    width="stretch",
+                )
+
 
 with st.expander(
-    "All detection details"
+    "Monitoring methodology and limitations"
 ):
 
-    st.dataframe(
-        detection_df,
-        hide_index=True,
-        width="stretch"
+    st.markdown(
+        """
+The system decodes uploaded footage, extracts frames at
+the selected interval, optionally applies adaptive
+restoration, and executes the verified YOLO detector.
+
+- Results represent sampled frames.
+- Continuous table identity tracking is not implemented.
+- Events between sampled frames may be missed.
+- Counts and occupancy rates are model estimates.
+- Adaptive processing remains exploratory.
+        """
     )
-
-
-# --------------------------------------------------
-# DOWNLOAD RESULTS
-# --------------------------------------------------
-
-section("Export monitoring results")
-
-download1, download2 = st.columns(2)
-
-with download1:
-
-    st.download_button(
-        "Download monitoring summary",
-        data=summary_df.to_csv(
-            index=False
-        ).encode("utf-8"),
-        file_name="video_monitoring_summary.csv",
-        mime="text/csv",
-        width="stretch"
-    )
-
-with download2:
-
-    st.download_button(
-        "Download detailed predictions",
-        data=detection_df.to_csv(
-            index=False
-        ).encode("utf-8"),
-        file_name="video_detection_details.csv",
-        mime="text/csv",
-        width="stretch"
-    )
-
-
-# --------------------------------------------------
-# DOWNLOAD SCREENSHOTS
-# --------------------------------------------------
-
-screenshot1, screenshot2 = st.columns(2)
-
-safe_timestamp = selected[
-    "timestamp_label"
-].replace(":", "-")
-
-with screenshot1:
-
-    st.download_button(
-        "Download original screenshot",
-        data=selected["original"],
-        file_name=(
-            f"original_{safe_timestamp}.jpg"
-        ),
-        mime="image/jpeg",
-        width="stretch"
-    )
-
-with screenshot2:
-
-    st.download_button(
-        "Download detected screenshot",
-        data=selected["prediction"],
-        file_name=(
-            f"prediction_{safe_timestamp}.jpg"
-        ),
-        mime="image/jpeg",
-        width="stretch"
-    )
-
-
-# --------------------------------------------------
-# EXPORT COMPLETE ZIP REPORT
-# --------------------------------------------------
-
-if st.button(
-    "Prepare complete video analysis ZIP"
-):
-
-    archive = BytesIO()
-
-    with ZipFile(
-        archive,
-        "w",
-        compression=ZIP_DEFLATED
-    ) as zip_file:
-
-        zip_file.writestr(
-            "monitoring_summary.csv",
-            summary_df.to_csv(index=False)
-        )
-
-        zip_file.writestr(
-            "detection_details.csv",
-            detection_df.to_csv(index=False)
-        )
-
-        for item in frames:
-
-            timestamp_name = item[
-                "timestamp_label"
-            ].replace(":", "-")
-
-            name = (
-                f"frame_{item['number']:03d}_"
-                f"{timestamp_name}"
-            )
-
-            zip_file.writestr(
-                f"original/{name}.jpg",
-                item["original"]
-            )
-
-            zip_file.writestr(
-                f"predictions/{name}.jpg",
-                item["prediction"]
-            )
-
-        zip_file.writestr(
-            "README.txt",
-            "TableSense Video Monitoring\n"
-            f"Source: {video_name}\n"
-            f"Sampling interval: {interval} seconds\n"
-            f"Confidence: {confidence}\n"
-            f"Adaptive preprocessing: {adaptive}\n"
-            f"Frames analyzed: {len(frames)}\n\n"
-            "Results are model predictions, not verified "
-            "ground-truth observations.\n"
-            "Screenshots are JPEG previews.\n"
-        )
-
-    st.session_state["video_export_zip"] = {
-        "key": run_key,
-        "data": archive.getvalue()
-    }
-
-export_zip = st.session_state.get(
-    "video_export_zip"
-)
-
-if export_zip and export_zip["key"] == run_key:
-
-    st.download_button(
-        "Download complete video analysis ZIP",
-        data=export_zip["data"],
-        file_name="TableSense_Video_Analysis.zip",
-        mime="application/zip",
-        width="stretch"
-    )
-
-
-# --------------------------------------------------
-# RESEARCH LIMITATIONS
-# --------------------------------------------------
-
-with st.expander("Monitoring methodology and limitations"):
-
-    st.markdown("""
-    **Processing pipeline**
-
-    1. Validate the uploaded video using OpenCV.
-    2. Read video duration and frame-rate metadata.
-    3. Extract RGB frames at selected intervals.
-    4. Optionally apply Phase 4C adaptive preprocessing.
-    5. Run the verified trained YOLO model.
-    6. Classify detected tables into three states.
-    7. Aggregate predictions by video timestamp.
-    8. Display charts and export monitoring results.
-
-    **Limitations**
-
-    - This feature analyzes uploaded video files.
-    - It performs periodic detection, not continuous tracking.
-    - Table counts are predictions, not verified ground truth.
-    - Individual tables are not assigned persistent identities.
-    - Occupancy percentages use detected tables as the denominator.
-    - Events between sampled frames may be missed.
-    - Adaptive routing remains an exploratory research feature.
-    - Variable-frame-rate footage may have less accurate timestamps.
-    """)

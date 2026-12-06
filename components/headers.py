@@ -9,29 +9,89 @@ from utils.paths import ROOT
 
 @lru_cache(maxsize=1)
 def _dining_room_art():
-    image = ROOT / "assets" / "images" / "dining-room-hero.webp"
-    return b64encode(image.read_bytes()).decode("ascii")
 
-
-def heading(title, description, mode, *, research=False, featured=False):
-    badge = "Research workspace" if research else ("Demo mode" if mode == "demo" else "Model mode")
-    theme = " ts-heading-featured" if featured else ""
-    art = (
-        f'<img class="ts-heading-art" src="data:image/webp;base64,{_dining_room_art()}" alt="">'
-        if featured else ""
+    path = (
+        ROOT
+        / "assets"
+        / "images"
+        / "dining-room-hero.webp"
     )
-    context = "Simulated service" if featured and mode == "demo" else ""
-    status = f"{badge} · {context}" if context else badge
-    st.html(f"""<header class="ts-heading{theme}">
-        {art}
-        <div class="ts-heading-copy">
-            <span class="ts-mode"><span aria-hidden="true"></span>{escape(status)}</span>
-            <h1>{escape(title)}</h1>
-            <p>{escape(description)}</p>
-        </div>
-    </header>""")
+
+    if not path.is_file():
+        return ""
+
+    return b64encode(
+        path.read_bytes()
+    ).decode("ascii")
+
+
+def heading(
+    title,
+    description,
+    mode,
+    *,
+    research=False,
+    featured=False,
+):
+
+    theme = (
+        " ts-heading-featured"
+        if featured
+        else ""
+    )
+
+    image = (
+        _dining_room_art()
+        if featured
+        else ""
+    )
+
+    art = (
+        f'<img class="ts-heading-art" '
+        f'src="data:image/webp;base64,{image}" alt="">'
+        if image
+        else ""
+    )
+
+    description_html = (
+        f"<p>{escape(description)}</p>"
+        if description
+        else ""
+    )
+
+    st.html(
+        f"""
+        <header class="ts-heading{theme}">
+            {art}
+
+            <div class="ts-heading-copy">
+
+                <h1>{escape(title)}</h1>
+
+                {description_html}
+
+            </div>
+        </header>
+        """
+    )
 
 
 def section(title, caption=None):
-    description = f"<p>{escape(caption)}</p>" if caption else ""
-    st.html(f'<div class="ts-section"><h2>{escape(title)}</h2>{description}</div>')
+
+    description = (
+        f"<p>{escape(caption)}</p>"
+        if caption
+        else ""
+    )
+
+    st.html(
+        f"""
+        <div class="ts-section">
+
+            <h2>{escape(title)}</h2>
+
+            {description}
+
+        </div>
+        """
+    )

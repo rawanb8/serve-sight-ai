@@ -3,111 +3,574 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from components.charts import draw
-from components.headers import heading, section
+from components.headers import heading
 from services.session_service import context
-from utils.resources import resource_path, resolve_data_root
+from utils.resources import resource_path
 
 
-ARTIFACTS = {
-    "Phase 2 · adaptive gamma preprocessing":
+GREEN = "#326449"
+GOLD = "#B79865"
+RED = "#9F4538"
+
+
+EXPERIMENTS = {
+    "Image preprocessing": (
+        "Phase 2",
         "phase2/v2/preprocessing/preprocessing_summary.csv",
-    "Phase 3 · detector validation comparison":
+        "How do preprocessing techniques change image properties?",
+    ),
+    "Detector comparison": (
+        "Phase 3",
         "phase3/outputs/20261204_corrected_phase3/yolo_validation_comparison.csv",
-    "Phase 4 · YOLO per-class test metrics":
-        "phase4/outputs/20261204_011827_962523/final_evaluation/yolo_per_class.csv",
-    "Phase 4 · corruption robustness":
+        "Which detector input policy performs better on validation data?",
+    ),
+    "Corruption robustness": (
+        "Phase 4",
         "phase4/outputs/20261204_011827_962523/robustness/robustness_metrics.csv",
-    "Phase 4b · paired restoration comparison":
+        "How does image degradation affect detector performance?",
+    ),
+    "Targeted restoration": (
+        "Phase 4b",
         "phase4b/outputs/20261204_095212_032740/robustness/historical_paired_comparison.csv",
-    "Phase 4c · adaptive gate selection":
+        "Can selected restoration operations recover lost performance?",
+    ),
+    "Adaptive routing": (
+        "Phase 4c",
         "phase4c/outputs/20261204_112431_834520/robustness/gate_selection.csv",
+        "How does the routing gate affect restoration performance?",
+    ),
 }
 
 
-@st.cache_data(show_spinner="Reading recorded experiment output…", max_entries=12)
-def recorded_csv(path: str, modified: int, size: int):
-    return pd.read_csv(resource_path(path))
+METRIC_LABELS = {
+    "brightness": "Brightness",
+    "contrast": "Contrast",
+    "lap_var": "Laplacian variance",
+    "edge_density": "Edge density",
+    "clipping": "Clipped pixels",
+    "ssim": "SSIM",
+    "mAP50": "mAP@0.50",
+    "mAP50_95": "mAP@0.50–0.95",
+    "macro_precision": "Macro precision",
+    "macro_recall": "Macro recall",
+    "macro_F1": "Macro F1",
+    "ms_per_image": "Time per image (ms)",
+    "precision": "Precision",
+    "recall": "Recall",
+    "F1": "F1 score",
+    "AP50": "AP@0.50",
+    "AP50_95": "AP@0.50–0.95",
+    "dirty_recall": "Dirty-table recall",
+    "dirty_F1": "Dirty-table F1",
+    "small_recall": "Small-object recall",
+}
+
+
+def label(value):
+
+    return METRIC_LABELS.get(
+        value,
+        str(value).replace("_", " ").title(),
+    )
+
+
+@st.cache_data(
+    show_spinner=False,
+    max_entries=12,
+)
+def read_recorded_csv(
+    path,
+    revision,
+    size,
+):
+
+    return pd.read_csv(path)
+
+
+def metric_selector(options, key):
+
+    return st.selectbox(
+        "Measurement",
+        options,
+        format_func=label,
+        key=key,
+    )
+
+
+def grouped_chart(
+    frame,
+    category,
+    before,
+    after,
+    names,
+):
+
+    chart = go.Figure()
+
+    chart.add_bar(
+        x=frame[category],
+        y=frame[before],
+        name=names[0],
+        marker_color=GOLD,
+    )
+
+    chart.add_bar(
+        x=frame[category],
+        y=frame[after],
+        name=names[1],
+        marker_color=GREEN,
+    )
+
+    chart.update_layout(
+        barmode="group",
+        legend=dict(
+            orientation="h",
+            y=1.12,
+        ),
+    )
+
+    chart.update_yaxes(
+        tickformat=".0%",
+        range=[0, 1],
+    )
+
+    return chart
 
 
 settings, mode = context()
-heading("Experiment studio", "Interactive plots from recorded research CSVs; no generated metrics.", mode)
-root, source = resolve_data_root()
-st.caption(f"Resource source: {source}")
-if root is None:
-    st.error(source)
-    st.stop()
 
-label = st.selectbox("Recorded experiment", list(ARTIFACTS))
-relative = ARTIFACTS[label]
+heading(
+    "Experiment Studio",
+    "Compare the recorded research experiments.",
+    mode,
+)
+
+
+experiment = st.selectbox(
+    "Experiment",
+    list(EXPERIMENTS),
+    format_func=lambda name: (
+        f"{EXPERIMENTS[name][0]} · {name}"
+    ),
+)
+
+
+phase, relative, question = (
+    EXPERIMENTS[experiment]
+)
+
+
 try:
+
     path = resource_path(relative)
-    frame = recorded_csv(relative, path.stat().st_mtime_ns, path.stat().st_size)
-except (OSError, ValueError, UnicodeError, pd.errors.ParserError) as error:
-    st.error(f"Experiment artifact could not be loaded: {error}")
+
+    frame = read_recorded_csv(
+        str(path),
+        path.stat().st_mtime_ns,
+        path.stat().st_size,
+    )
+
+except Exception as error:
+
+    st.error(
+        f"Experiment unavailable: {error}"
+    )
+
     st.stop()
 
-section(label)
-st.caption(f"Source: `{relative}`")
-st.dataframe(frame, hide_index=True, width="stretch")
 
-if "adaptive gamma" in label:
-    metric = st.selectbox("Metric", ["brightness", "contrast", "lap_var", "edge_density", "clipping", "ssim"],
-                          index=5)
-    chart = go.Figure()
-    chart.add_bar(x=frame["configuration"], y=frame[metric],
-                  marker_color=["#8A5B16" if value == "Baseline" else "#326449"
-                                for value in frame["configuration"]])
-    chart.update_xaxes(title="Recorded configuration")
-    chart.update_yaxes(title=metric)
-    draw(chart, 350, dict(l=55, r=16, t=18, b=70))
-    st.caption("Phase 2 notebook summary. Values are recorded preprocessing measurements, not detector accuracy.")
-elif "validation comparison" in label:
-    metric = st.selectbox("Metric", ["mAP50", "mAP50_95", "macro_precision",
-                                    "macro_recall", "macro_F1", "ms_per_image"],
-                          index=0)
-    chart = go.Figure(go.Bar(x=frame["model"], y=frame[metric],
-                             marker_color=["#8A5B16", "#326449"]))
-    chart.update_xaxes(title="Recorded model")
-    chart.update_yaxes(title=metric)
-    draw(chart, 350, dict(l=55, r=16, t=18, b=70))
-    st.caption("Phase 3 comparison on the leakage-reviewed validation split; it is not the Phase 4 historical test.")
-elif "per-class" in label:
-    metric = st.selectbox("Metric", [column for column in
-                                    ("precision", "recall", "F1", "AP50", "AP50_95")
-                                    if column in frame.columns], index=2)
-    chart = go.Figure(go.Bar(x=frame["class_name"], y=frame[metric],
-                             marker_color=["#8A5B16", "#326449", "#9F4538"]))
-    chart.update_xaxes(title="Detected class")
-    chart.update_yaxes(title=metric, range=[0, 1])
-    draw(chart, 350, dict(l=55, r=16, t=18, b=70))
-    st.caption("Per-class metrics are recorded from the Phase 4 historical test split.")
-elif "corruption robustness" in label:
-    metric = st.selectbox("Metric", ["mAP50", "mAP50_95", "macro_F1", "dirty_recall"])
-    subset = frame[frame["metric"] == metric].copy()
-    subset["condition"] = subset["corruption"].astype(str) + " · " + subset["severity"].astype(str)
-    chart = go.Figure()
-    chart.add_bar(x=subset["condition"], y=subset["baseline"], name="Original")
-    chart.add_bar(x=subset["condition"], y=subset["score"], name="Corrupted")
-    chart.update_layout(barmode="group")
-    chart.update_yaxes(title=metric)
-    draw(chart, 390, dict(l=55, r=16, t=18, b=110))
-    st.caption("Corruption experiments use the project's recorded synthetic corruption conditions.")
-elif "paired restoration" in label:
-    metric = st.selectbox("Metric", ["mAP50", "mAP50_95", "macro_F1", "dirty_F1", "small_recall"])
-    subset = frame.copy()
-    subset["condition"] = subset["kind"].astype(str) + " · " + subset["severity"].astype(str)
-    chart = go.Figure()
-    chart.add_bar(x=subset["condition"], y=subset[f"{metric}_before"], name="Before")
-    chart.add_bar(x=subset["condition"], y=subset[f"{metric}_after"], name="After selected restoration")
-    chart.update_layout(barmode="group")
-    chart.update_yaxes(title=metric, rangemode="tozero")
-    draw(chart, 390, dict(l=55, r=16, t=18, b=110))
-    st.caption("Phase 4b targeted restoration comparison; a selected transform is not evidence of universal improvement.")
-else:
-    chart = go.Figure(go.Scatter(x=frame["gate"], y=frame["combined_gain"],
-                                 mode="lines+markers", name="Combined gain"))
-    chart.add_hline(y=0, line_dash="dash", line_color="#9F4538")
-    chart.update_xaxes(title="Router confidence gate")
-    chart.update_yaxes(title="Combined gain (fraction)")
-    draw(chart, 340, dict(l=65, r=16, t=18, b=55))
-    st.caption("Phase 4c gate selection used validation calibration; the router score is not a calibrated probability.")
+st.markdown(
+    f"### {experiment}"
+)
+
+st.caption(
+    question
+)
+
+
+controls, visual = st.columns(
+    [1, 2.7],
+    gap="medium",
+)
+
+
+with controls:
+
+    with st.container(border=True):
+
+        st.markdown(
+            "#### Chart settings"
+        )
+
+        if experiment == "Image preprocessing":
+
+            metric = metric_selector(
+                [
+                    "brightness",
+                    "contrast",
+                    "lap_var",
+                    "edge_density",
+                    "clipping",
+                    "ssim",
+                ],
+                "phase2_metric",
+            )
+
+            available = (
+                frame["configuration"].tolist()
+            )
+
+            chosen = st.multiselect(
+                "Configurations",
+                available,
+                default=available,
+            )
+
+            subset = frame[
+                frame["configuration"].isin(
+                    chosen
+                )
+            ].copy()
+
+
+        elif experiment == "Detector comparison":
+
+            metric = metric_selector(
+                [
+                    "mAP50",
+                    "mAP50_95",
+                    "macro_precision",
+                    "macro_recall",
+                    "macro_F1",
+                    "ms_per_image",
+                ],
+                "phase3_metric",
+            )
+
+            subset = frame.copy()
+
+
+        elif experiment == "Corruption robustness":
+
+            metric = metric_selector(
+                [
+                    "mAP50",
+                    "mAP50_95",
+                    "macro_F1",
+                    "dirty_recall",
+                ],
+                "robustness_metric",
+            )
+
+            subset = frame[
+                frame["metric"] == metric
+            ].copy()
+
+            if "model" in subset.columns:
+
+                models = sorted(
+                    subset["model"].unique()
+                )
+
+                model = st.selectbox(
+                    "Model",
+                    models,
+                    index=(
+                        models.index("YOLO")
+                        if "YOLO" in models
+                        else 0
+                    ),
+                )
+
+                subset = subset[
+                    subset["model"] == model
+                ]
+
+            corruptions = sorted(
+                subset["corruption"].unique()
+            )
+
+            selected = st.multiselect(
+                "Corruptions",
+                corruptions,
+                default=corruptions,
+            )
+
+            subset = subset[
+                subset["corruption"].isin(
+                    selected
+                )
+            ].copy()
+
+            subset["Condition"] = (
+                subset["corruption"]
+                .str.replace("_", " ")
+                + " · "
+                + subset["severity"]
+            )
+
+
+        elif experiment == "Targeted restoration":
+
+            metric = metric_selector(
+                [
+                    "mAP50",
+                    "mAP50_95",
+                    "macro_F1",
+                    "dirty_F1",
+                    "small_recall",
+                ],
+                "restoration_metric",
+            )
+
+            conditions = sorted(
+                frame["kind"].unique()
+            )
+
+            selected = st.multiselect(
+                "Corruptions",
+                conditions,
+                default=conditions,
+            )
+
+            subset = frame[
+                frame["kind"].isin(
+                    selected
+                )
+            ].copy()
+
+            subset["Condition"] = (
+                subset["kind"]
+                .str.replace("_", " ")
+                + " · "
+                + subset["severity"]
+            )
+
+
+        else:
+
+            metric = "combined_gain"
+
+            subset = frame.copy()
+
+            st.caption(
+                "Validation gate calibration."
+            )
+
+            st.metric(
+                "Frozen gate",
+                "0.50",
+            )
+
+
+with visual:
+
+    if subset.empty:
+
+        st.info(
+            "Select at least one configuration."
+        )
+
+    else:
+
+        with st.container(border=True):
+
+            if experiment == "Image preprocessing":
+
+                chart = go.Figure(
+                    go.Bar(
+                        x=subset["configuration"],
+                        y=subset[metric],
+                        marker_color=[
+                            GOLD
+                            if value == "Baseline"
+                            else GREEN
+                            for value in
+                            subset["configuration"]
+                        ],
+                    )
+                )
+
+                chart.update_yaxes(
+                    title=label(metric),
+                )
+
+                st.caption(
+                    "Recorded Phase 2 image-quality measurements."
+                )
+
+
+            elif experiment == "Detector comparison":
+
+                chart = go.Figure(
+                    go.Bar(
+                        x=subset["model"],
+                        y=subset[metric],
+                        marker_color=[GOLD, GREEN],
+                    )
+                )
+
+                chart.update_yaxes(
+                    title=label(metric),
+                )
+
+                if metric != "ms_per_image":
+
+                    chart.update_yaxes(
+                        tickformat=".0%",
+                        range=[0, 1],
+                    )
+
+                st.caption(
+                    "Leakage-reviewed validation split."
+                )
+
+
+            elif experiment == "Corruption robustness":
+
+                chart = grouped_chart(
+                    subset,
+                    "Condition",
+                    "baseline",
+                    "score",
+                    ["Original", "Corrupted"],
+                )
+
+                chart.update_yaxes(
+                    title=label(metric)
+                )
+
+
+            elif experiment == "Targeted restoration":
+
+                chart = grouped_chart(
+                    subset,
+                    "Condition",
+                    f"{metric}_before",
+                    f"{metric}_after",
+                    [
+                        "Before restoration",
+                        "After restoration",
+                    ],
+                )
+
+                chart.update_yaxes(
+                    title=label(metric)
+                )
+
+                gains = (
+                    subset[f"{metric}_after"]
+                    - subset[f"{metric}_before"]
+                ) * 100
+
+                a, b = st.columns(2)
+
+                a.metric(
+                    "Mean gain",
+                    f"{gains.mean():+.2f} pp",
+                )
+
+                b.metric(
+                    "Best condition gain",
+                    f"{gains.max():+.2f} pp",
+                )
+
+
+            else:
+
+                chart = go.Figure(
+                    go.Scatter(
+                        x=subset["gate"],
+                        y=subset["combined_gain"],
+                        mode="lines+markers",
+                        line=dict(
+                            color=GREEN,
+                            width=3,
+                        ),
+                        marker=dict(
+                            size=9,
+                        ),
+                    )
+                )
+
+                chart.add_vline(
+                    x=0.50,
+                    line_dash="dash",
+                    line_color=GOLD,
+                )
+
+                chart.update_xaxes(
+                    title="Router gate",
+                )
+
+                chart.update_yaxes(
+                    title="Combined gain",
+                    tickformat=".1%",
+                )
+
+            draw(
+                chart,
+                390,
+                dict(
+                    l=55,
+                    r=20,
+                    t=45,
+                    b=95,
+                ),
+            )
+
+
+INTERPRETATIONS = {
+    "Image preprocessing":
+        "Image enhancement changes brightness, contrast "
+        "and structural measurements. These changes do "
+        "not independently establish detection improvement.",
+
+    "Detector comparison":
+        "Model selection is based on validation results. "
+        "The historical test is reported separately.",
+
+    "Corruption robustness":
+        "Synthetic degradation reveals sensitivity to "
+        "noise, brightness changes, blur and resolution loss.",
+
+    "Targeted restoration":
+        "Restoration may recover performance under specific "
+        "corruptions, but improvements are not universal.",
+
+    "Adaptive routing":
+        "The frozen gate was selected using validation "
+        "calibration and guardrail criteria. Router scores "
+        "are not calibrated probabilities.",
+}
+
+
+st.markdown("#### Interpretation")
+
+st.write(
+    INTERPRETATIONS[experiment]
+)
+
+
+with st.expander(
+    "Recorded experiment data"
+):
+
+    st.dataframe(
+        subset.round(5),
+        hide_index=True,
+        width="stretch",
+    )
+
+    st.download_button(
+        "Download experiment CSV",
+        subset.to_csv(index=False),
+        file_name=(
+            experiment.lower()
+            .replace(" ", "_")
+            + ".csv"
+        ),
+        mime="text/csv",
+    )
+
+

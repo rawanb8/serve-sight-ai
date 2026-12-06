@@ -1,7 +1,6 @@
-
 {
-  "name": "TableSense",
-  "subtitle": "Intelligent Restaurant Monitoring",
+  "name": "ServeSight AI",
+  "subtitle": "Restaurant Table Monitoring",
   "mode": "model",
   "classes": {
     "0": "occupied",
@@ -20,7 +19,7 @@
       "background": "#E3EDE1"
     },
     "unoccupied-dirty": {
-      "label": "Cleaning required",
+      "label": "Needs cleaning",
       "color": "#9F4538",
       "background": "#F5E3DA"
     },
@@ -40,7 +39,9 @@
   },
   "sampling": {
     "default": 120,
-    "intervals": [1, 5, 10, 30, 60, 120, 180, 300]
+    "intervals": [
+      1, 5, 10, 30, 60, 120, 180, 300
+    ]
   },
   "alerts": {
     "video_confirmations": 2

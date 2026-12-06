@@ -1,87 +1,106 @@
-import json
-
+from time import perf_counter
+import cv2
 import numpy as np
+import pandas as pd
 import streamlit as st
 from PIL import Image
+from components.headers import heading
+from components.image_selector import select_image
+from core.adaptive import quality_features
+from core.preprocessing import image_quality_metrics
+from services.session_service import context, _adaptive_preprocessor
 
-from components.headers import heading, section
-from components.media_viewer import image_panel
-from services.dataset_service import (MANIFEST_RELATIVE, available_manifest_rows,
-                                     image_and_label_paths, load_approved_manifest,
-                                     load_rgb_image)
-from services.session_service import _adaptive_preprocessor, context
-from utils.resources import resource_path, resolve_data_root
+ACTIONS = {'none':'No restoration','median_3':'Median filtering (3 × 3)','gamma_065':'Gamma correction (0.65)'}
 
+def degrade(rgb, condition, strength):
+    if condition=='Original':
+        return rgb.copy()
+    if condition=='Low illumination':
+        return np.clip(rgb.astype(np.float32)*strength,0,255).astype(np.uint8)
+    rng = np.random.default_rng(42)
+    if condition=='Gaussian noise':
+        return np.clip(rgb.astype(np.float32)+rng.normal(0,strength,rgb.shape),0,255).astype(np.uint8)
+    if condition=='Impulse noise':
+        out=rgb.copy(); mask=rng.random(rgb.shape[:2]); out[mask<strength/2]=0; out[mask>1-strength/2]=255; return out
+    if condition=='Gaussian blur':
+        return cv2.GaussianBlur(rgb,(int(strength),int(strength)),0)
+    raise ValueError('Unknown condition')
 
-@st.cache_data(show_spinner=False, max_entries=3)
-def image_index(path: str, modified: int, size: int):
-    return load_approved_manifest(resource_path(MANIFEST_RELATIVE))
-
-
-settings, mode = context()
-heading("Adaptive pipeline", "Execute the frozen Phase 4c image-quality router on actual dataset pixels.", mode)
-root, source = resolve_data_root()
-st.caption(f"Resource source: {source}")
-if root is None:
-    st.error(source)
-    st.stop()
-try:
-    manifest_path = resource_path(MANIFEST_RELATIVE)
-    data = available_manifest_rows(
-        image_index(str(manifest_path), manifest_path.stat().st_mtime_ns,
-                    manifest_path.stat().st_size),
-        root,
-    )
-    policy_path = resource_path("phase4c/outputs/20261204_112431_834520/frozen_adaptive_policy.json")
-    policy = json.loads(policy_path.read_text(encoding="utf-8"))
-except (OSError, ValueError, UnicodeError, json.JSONDecodeError) as error:
-    st.error(f"Phase 4c resources are not readable: {error}")
-    st.stop()
-
-uid = st.session_state.get("selected_dataset_image")
-choices = data.iloc[:100]["image_uid"].tolist()
-if uid and uid in data["image_uid"].values and uid not in choices:
-    choices.insert(0, uid)
-selected = st.selectbox("Approved dataset image", choices,
-                        index=choices.index(uid) if uid in choices else 0,
-                        key="adaptive_selected_image")
-row = data.loc[data["image_uid"] == selected].iloc[0]
-st.session_state["selected_dataset_image"] = selected
-try:
-    image_path, label_path = image_and_label_paths(root, row)
-    image = load_rgb_image(image_path)
-except (OSError, ValueError) as error:
-    st.error(f"Selected source image could not be read: {error}")
-    st.stop()
-
-st.warning("This is an exploratory Phase 4c policy. Its router score is uncalibrated; testing used synthetic corruption conditions and does not establish real-camera quality detection.")
-if st.button("Run frozen adaptive router", type="primary"):
+settings,mode=context()
+heading('Adaptive Pipeline','Automatic restoration based on image quality.',mode)
+controls,workspace=st.columns([1,2.4],gap='medium')
+with controls:
+    with st.container(border=True):
+        st.markdown('#### Input image')
+        row,image,_,_=select_image('adaptive_lab')
+        uid=str(row['image_uid']); original=np.asarray(image,dtype=np.uint8)
+    with st.container(border=True):
+        st.markdown('#### Image condition')
+        condition=st.selectbox('Condition',['Original','Low illumination','Gaussian noise','Impulse noise','Gaussian blur'])
+        strength=0
+        if condition=='Low illumination':
+            strength=st.slider('Brightness factor',0.2,1.0,0.6,0.1)
+        elif condition=='Gaussian noise':
+            strength=st.slider('Noise standard deviation',5,40,15)
+        elif condition=='Impulse noise':
+            strength=st.slider('Noise proportion',0.01,0.10,0.03,0.01)
+        elif condition=='Gaussian blur':
+            strength=st.selectbox('Blur kernel',[3,5,7,9])
+        if condition!='Original':
+            st.caption('Synthetic degradation for demonstration.')
+        run=st.button('Run adaptive pipeline',type='primary',width='stretch')
+input_rgb=degrade(original,condition,strength)
+fingerprint=(uid,condition,strength)
+if run:
     try:
-        processor = _adaptive_preprocessor()
-        prepared = processor.prepare(image)
-        st.session_state["adaptive_result"] = (selected, prepared)
-    except (OSError, ValueError, ImportError) as error:
-        st.error(f"Adaptive preprocessing could not run: {error}")
-
-saved = st.session_state.get("adaptive_result")
-prepared = saved[1] if saved and saved[0] == selected else None
-columns = st.columns(2, gap="medium")
-with columns[0]:
-    image_panel("Original image", image, selected)
-with columns[1]:
-    image_panel("Adaptive output", prepared.inference if prepared else None,
-                prepared.label if prepared else "Run the frozen router to inspect its real decision.")
-if prepared:
-    section("Actual processing trace")
-    st.write("1. Decode selected dataset image to RGB uint8.")
-    st.write("2. Convert to BGR and compute the Phase 4c 25-feature image-quality vector.")
-    st.write("3. Run the verified local quality-router artifact and apply the frozen 0.50 confidence gate.")
-    st.write(f"4. Selected action from the recorded action set: `{prepared.label}`.")
-    st.write("5. Preserve source shape and uint8 dtype; detector preprocessing remains Ultralytics letterbox/normalization.")
-    st.caption(f"Router source: `phase4c/outputs/20261204_112431_834520/quality_router.joblib` · "
-               f"Policy: `{policy_path}` · Image: `{image_path}`")
-with st.expander("Frozen policy and scientific limits"):
-    st.json({key: policy[key] for key in ("gate", "actions", "oracle", "fit_split",
-                                          "gate_split", "historical_test_completed",
-                                          "historical_combined_gain_pp", "limitations")
-             if key in policy})
+        with st.spinner('Assessing image quality…'):
+            processor=_adaptive_preprocessor()
+            started=perf_counter()
+            prepared=processor.prepare(Image.fromarray(input_rgb))
+            elapsed=(perf_counter()-started)*1000
+            features=quality_features(cv2.cvtColor(input_rgb,cv2.COLOR_RGB2BGR))
+            vector=pd.DataFrame([[features[name] for name in processor.feature_columns]],columns=processor.feature_columns)
+            scores=processor.router.predict_proba(vector)[0]
+            index=int(np.argmax(scores)); proposed=str(processor.router.classes_[index]); score=float(scores[index])
+            action=prepared.label.split('action=',1)[1].split(' ·',1)[0]
+            st.session_state['adaptive_result_v4']={'key':fingerprint,'output':np.asarray(prepared.inference,dtype=np.uint8),'features':features,'scores':pd.DataFrame({'Action':[ACTIONS.get(str(x),str(x)) for x in processor.router.classes_],'Score':scores}),'proposed':proposed,'score':score,'action':action,'gate':processor.gate,'elapsed':elapsed}
+    except Exception as error:
+        st.error(f'Adaptive routing failed: {error}')
+result=st.session_state.get('adaptive_result_v4')
+if result and result['key']!=fingerprint:
+    result=None
+restored=result['output'] if result else input_rgb
+with workspace:
+    with st.container(border=True):
+        a,b=st.columns(2)
+        a.image(input_rgb,caption='Router input',width='stretch')
+        b.image(restored,caption='Restored output' if result else 'Not processed yet',width='stretch')
+        if result:
+            st.markdown(f"**Selected operation:** {ACTIONS.get(result['action'],result['action'])}")
+            a,b,c=st.columns(3)
+            a.metric('Router score',f"{result['score']:.3f}")
+            b.metric('Decision gate',f"{result['gate']:.2f}")
+            c.metric('Processing time',f"{result['elapsed']:.1f} ms")
+            if result['score']<result['gate']:
+                st.caption('Score below gate: preserve the input image.')
+            st.caption('Router scores are uncalibrated; synthetic tests do not establish real-camera performance.')
+    if result:
+        stages,quality,features_tab=st.tabs(['Processing stages','Quality measurements','Router features'])
+        with stages:
+            a,b,c=st.columns(3)
+            a.image(original,caption='1. Source',width='stretch')
+            b.image(input_rgb,caption='2. Router input',width='stretch')
+            c.image(restored,caption='3. Restored',width='stretch')
+            st.bar_chart(result['scores'].set_index('Action')['Score'],horizontal=True,color='#326449',height=180)
+        with quality:
+            before=image_quality_metrics(input_rgb); after=image_quality_metrics(restored)
+            rows=[]
+            for key,value in before.items():
+                scale=100 if key in ('edge_density','clipping') else 1
+                name=key.replace('_',' ').title()+(' (%)' if scale==100 else '')
+                rows.append({'Measurement':name,'Before':value*scale,'After':after[key]*scale,'Change':(after[key]-value)*scale})
+            table=pd.DataFrame(rows)
+            st.dataframe(table.round(4),hide_index=True,width='stretch')
+            st.download_button('Export measurements',table.to_csv(index=False),file_name='adaptive_measurements.csv',mime='text/csv')
+        with features_tab:
+            st.dataframe(pd.DataFrame([{'Feature':k,'Value':v} for k,v in result['features'].items()]).round(5),hide_index=True,width='stretch')
