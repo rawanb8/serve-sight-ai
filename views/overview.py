@@ -7,7 +7,7 @@ from services.session_service import context
 from utils.resources import resource_path
 
 settings, mode = context()
-heading('SurfSight AI', 'Restaurant table detection and image processing', mode, featured=True)
+heading('ServeSight AI', 'Restaurant table detection and image processing', mode, featured=True)
 try:
     summary = pd.read_csv(resource_path('results/phase1_v2/metrics/dataset_summary.csv'))
     classes = pd.read_csv(resource_path('results/phase1_v2/metrics/class_counts.csv'))

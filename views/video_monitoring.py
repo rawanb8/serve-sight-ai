@@ -897,7 +897,7 @@ with workspace:
 
                     zip_file.writestr(
                         "README.txt",
-                        "SurfSight AI\n"
+                        "ServeSight AI\n"
                         f"Sampling interval: {interval}s\n"
                         f"Confidence: {confidence}\n"
                         f"Adaptive processing: {adaptive}\n"
@@ -920,7 +920,7 @@ with workspace:
                 st.download_button(
                     "Download complete ZIP",
                     archive[1],
-                    file_name="SurfSight_AI_Video_Report.zip",
+                    file_name="ServeSight_AI_Video_Report.zip",
                     mime="application/zip",
                     width="stretch",
                 )
